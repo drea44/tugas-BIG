@@ -1,3 +1,4 @@
+import inspect
 import json
 import numpy as np
 import pandas as pd
@@ -8,24 +9,37 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 # ==============================================================================
-# 1. KONFIGURASI HALAMAN (SINGLE-PAGE EXECUTIVE DASHBOARD, TANPA SIDEBAR)
+# 1. KONFIGURASI HALAMAN
 # ==============================================================================
 st.set_page_config(
-    page_title="Executive Dashboard DWBI — Apotek",
+    page_title="Dashboard Penjualan & Inventori Apotek",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
 
+_HAS_CONTAINER_KEY = "key" in inspect.signature(st.container).parameters
+
+
+def card_box(key_name: str):
+    if _HAS_CONTAINER_KEY:
+        return st.container(border=True, key=f"card_{key_name}")
+    return st.container(border=True)
+
+
 # ==============================================================================
-# 2. CLEAN EXECUTIVE BI THEME & CSS
+# 2. CLEAN EDITORIAL BI THEME (ZERO AI-SLOP, FORCE LIGHT MODE)
 # ==============================================================================
 st.markdown(
     """
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-        /* Sembunyikan Sidebar, Toggle Button, & Top Toolbar Bawaan Streamlit agar Tidak Terpotong */
+        :root {
+            color-scheme: light !important;
+        }
+
+        /* Sembunyikan chrome bawaan Streamlit */
         [data-testid="stSidebar"],
         [data-testid="collapsedControl"],
         [data-testid="stSidebarCollapsedControl"],
@@ -37,394 +51,412 @@ st.markdown(
             visibility: hidden !important;
         }
 
-        /* Global Canvas & Typography */
-        html, body, [class*="css"], .stApp {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
-            color: #0F172A !important;
-        }
-        .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
-            background-color: #F1F5F9 !important;
+        /* Kanvas & Tipografi Global */
+        html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+            background-color: #FAFAFA !important;
+            color: #09090B !important;
+            -webkit-font-smoothing: antialiased;
         }
         .block-container {
             padding-top: 2rem !important;
-            padding-bottom: 3rem !important;
+            padding-bottom: 3.5rem !important;
             padding-left: 2.5rem !important;
             padding-right: 2.5rem !important;
-            max-width: 1380px !important;
+            max-width: 1360px !important;
             margin: 0 auto !important;
         }
 
-        /* Executive Top Header */
-        .exec-header {
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 14px;
-            padding: 1.35rem 1.6rem;
-            margin-bottom: 1rem;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 1rem;
+        /* Paksa semua Card Container tetap Putih Bersih meski browser/app sempat Dark Mode */
+        [data-testid="stVerticalBlockBorderWrapper"],
+        div[class*="st-key-card_"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid #E4E4E7 !important;
+            border-radius: 10px !important;
+            box-shadow: 0 1px 2px rgba(9, 9, 11, 0.03) !important;
+            padding: 1.15rem 1.25rem !important;
         }
-        .exec-brand-row {
-            display: flex;
-            align-items: center;
-            gap: 0.9rem;
-        }
-        .exec-logo {
-            width: 44px;
-            height: 44px;
-            border-radius: 11px;
-            background: linear-gradient(135deg, #0F766E 0%, #0D9488 100%);
-            color: #FFFFFF;
-            font-weight: 700;
-            font-size: 1.05rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25);
-        }
-        .exec-kicker {
-            font-size: 0.72rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: #0F766E;
-            margin-bottom: 2px;
-        }
-        .exec-title {
-            font-size: 1.45rem;
-            font-weight: 700;
-            color: #0F172A;
-            letter-spacing: -0.025em;
-            margin: 0;
-            line-height: 1.25;
-        }
-        .exec-subtitle {
-            font-size: 0.84rem;
-            color: #64748B;
-            margin-top: 2px;
-        }
-        .header-badges {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            flex-wrap: wrap;
-        }
-        .meta-badge {
-            background-color: #F8FAFC;
-            border: 1px solid #E2E8F0;
-            border-radius: 8px;
-            padding: 0.48rem 0.85rem;
-            font-size: 0.8rem;
-            color: #475569;
-            font-weight: 500;
-        }
-        .meta-badge strong {
-            color: #0F172A;
-            font-weight: 600;
-        }
-        .meta-badge-accent {
-            background-color: #F0FDFA;
-            border: 1px solid #99F6E4;
-            color: #0F766E;
-        }
-        .meta-badge-accent strong {
-            color: #0F766E;
+        div[class*="st-key-card_filter"] {
+            padding: 0.85rem 1.15rem !important;
+            margin-bottom: 1.25rem !important;
         }
 
-        /* Filter Bar Styling */
-        .filter-label {
-            font-size: 0.72rem;
+        /* Paksa Multiselect & Dropdown ke Light Mode Bersih (tanpa kotak hitam & tag merah) */
+        .stApp [data-testid="stMultiSelect"] label {
+            display: none !important;
+        }
+        .stApp [data-testid="stMultiSelect"] [data-baseweb="select"] > div {
+            background-color: #FAFAFA !important;
+            border: 1px solid #D4D4D8 !important;
+            border-radius: 7px !important;
+            color: #09090B !important;
+            min-height: 36px !important;
+            transition: border-color 0.15s ease;
+        }
+        .stApp [data-testid="stMultiSelect"] [data-baseweb="select"] > div:hover {
+            border-color: #A1A1AA !important;
+            background-color: #FFFFFF !important;
+        }
+        .stApp [data-testid="stMultiSelect"] [data-baseweb="select"] input {
+            color: #09090B !important;
+            -webkit-text-fill-color: #09090B !important;
+        }
+        .stApp [data-testid="stMultiSelect"] [data-baseweb="tag"] {
+            background-color: #F4F4F5 !important;
+            border: 1px solid #E4E4E7 !important;
+            border-radius: 5px !important;
+            color: #18181B !important;
+            height: 24px !important;
+            margin: 2px 4px 2px 0 !important;
+        }
+        .stApp [data-testid="stMultiSelect"] [data-baseweb="tag"] span {
+            color: #18181B !important;
+            font-size: 0.77rem !important;
+            font-weight: 500 !important;
+        }
+        .stApp [data-testid="stMultiSelect"] [data-baseweb="tag"] svg,
+        .stApp [data-testid="stMultiSelect"] [data-baseweb="select"] svg {
+            fill: #52525B !important;
+            color: #52525B !important;
+        }
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] ul[data-baseweb="menu"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid #E4E4E7 !important;
+            border-radius: 8px !important;
+            box-shadow: 0 8px 24px rgba(9, 9, 11, 0.08) !important;
+        }
+        div[data-baseweb="popover"] li[role="option"] {
+            color: #18181B !important;
+            font-size: 0.83rem !important;
+        }
+        div[data-baseweb="popover"] li[role="option"]:hover {
+            background-color: #F4F4F5 !important;
+        }
+
+        /* Tombol Unduh CSV di Toolbar */
+        .stDownloadButton button {
+            background-color: #18181B !important;
+            color: #FFFFFF !important;
+            border: 1px solid #18181B !important;
+            border-radius: 7px !important;
+            font-weight: 500 !important;
+            font-size: 0.8rem !important;
+            height: 36px !important;
+            padding: 0 0.95rem !important;
+            transition: background-color 0.15s ease !important;
+        }
+        .stDownloadButton button:hover {
+            background-color: #27272A !important;
+            border-color: #27272A !important;
+        }
+        .stDownloadButton button p {
+            color: #FFFFFF !important;
+            font-size: 0.8rem !important;
+            margin: 0 !important;
+        }
+
+        /* Top Page Header (Bersih Langsung di Kanvas, Tanpa Box & Tanpa Logo Fake) */
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 1rem;
+            padding-bottom: 1.15rem;
+            margin-bottom: 1.1rem;
+            border-bottom: 1px solid #E4E4E7;
+        }
+        .page-context {
+            font-size: 0.74rem;
+            font-weight: 500;
+            color: #71717A;
+            margin-bottom: 0.3rem;
+            letter-spacing: 0.01em;
+        }
+        .page-title {
+            font-size: 1.55rem;
+            font-weight: 700;
+            color: #09090B;
+            letter-spacing: -0.03em;
+            line-height: 1.2;
+            margin: 0;
+        }
+        .page-meta {
+            font-size: 0.82rem;
+            color: #52525B;
+            margin-top: 0.35rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .page-meta span.sep {
+            color: #D4D4D8;
+            margin: 0 0.45rem;
+        }
+        .score-summary {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.65rem;
+            background-color: #FFFFFF;
+            border: 1px solid #E4E4E7;
+            border-radius: 8px;
+            padding: 0.5rem 0.85rem;
+            font-size: 0.8rem;
+            color: #3F3F46;
+            font-weight: 500;
+        }
+        .score-dots {
+            display: inline-flex;
+            gap: 4px;
+            align-items: center;
+        }
+        .s-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .s-dot-ok { background-color: #059669; }
+        .s-dot-no { background-color: #DC2626; }
+
+        /* Label Filter di Toolbar */
+        .tb-label {
+            font-size: 0.71rem;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            color: #64748B;
+            color: #71717A;
             margin-bottom: 0.35rem;
         }
-        [data-baseweb="select"] > div {
-            background-color: #F8FAFC !important;
-            border: 1px solid #CBD5E1 !important;
-            border-radius: 8px !important;
-            color: #0F172A !important;
-            min-height: 38px !important;
-        }
-        span[data-baseweb="tag"],
-        [data-baseweb="tag"] {
-            background-color: #E6F4F1 !important;
-            color: #0F766E !important;
-            border: 1px solid #99F6E4 !important;
-            border-radius: 6px !important;
-            font-weight: 500 !important;
-        }
-        span[data-baseweb="tag"] span,
-        [data-baseweb="tag"] span {
-            color: #0F766E !important;
-            font-size: 0.78rem !important;
-        }
-        span[data-baseweb="tag"] svg,
-        [data-baseweb="tag"] svg {
-            fill: #0F766E !important;
-        }
-        [data-baseweb="popover"], ul[data-baseweb="menu"] {
-            background-color: #FFFFFF !important;
-            color: #0F172A !important;
-        }
-        li[role="option"] { color: #0F172A !important; }
-        li[role="option"]:hover { background-color: #F1F5F9 !important; }
 
-        .inline-stats {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background-color: #F8FAFC;
-            border: 1px solid #E2E8F0;
-            border-radius: 8px;
-            padding: 0.45rem 0.9rem;
-            height: 100%;
+        /* 5 KPI Cards (Satu CSS Grid agar Tinggi 100% Seragam) */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 0.9rem;
+            margin-bottom: 1.6rem;
         }
-        .inline-stat-item {
-            text-align: center;
+        @media (max-width: 1120px) {
+            .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
-        .inline-stat-num {
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: #0F172A;
-            line-height: 1.2;
+        @media (max-width: 720px) {
+            .kpi-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); }
         }
-        .inline-stat-lbl {
-            font-size: 0.68rem;
-            color: #64748B;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-        }
-
-        /* Section Title Divider */
-        .section-heading {
-            display: flex;
-            justify-content: space-between;
-            align-items: baseline;
-            margin: 1.45rem 0 0.75rem 0;
-        }
-        .section-title {
-            font-size: 1.05rem;
-            font-weight: 700;
-            color: #0F172A;
-            letter-spacing: -0.015em;
-            margin: 0;
-        }
-        .section-sub {
-            font-size: 0.8rem;
-            color: #64748B;
-        }
-
-        /* 5 KPI Cards (Simetris & Non-Wrapping) */
-        .kpi-card {
+        .kpi-item {
             background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
+            border: 1px solid #E4E4E7;
+            border-radius: 10px;
             padding: 1.05rem 1.15rem;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-            height: 100%;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
+            box-shadow: 0 1px 2px rgba(9, 9, 11, 0.03);
+            transition: border-color 0.15s ease;
         }
-        .kpi-top-ok { border-top: 3.5px solid #059669; }
-        .kpi-top-no { border-top: 3.5px solid #DC2626; }
-        .kpi-meta-row {
+        .kpi-item:hover {
+            border-color: #D4D4D8;
+        }
+        .kpi-top {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 6px;
-            margin-bottom: 0.55rem;
+            gap: 8px;
+            margin-bottom: 0.75rem;
         }
-        .kpi-code {
-            font-size: 0.69rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #64748B;
+        .kpi-label {
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #52525B;
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
-        .kpi-name {
-            font-size: 0.83rem;
-            font-weight: 600;
-            color: #334155;
-            margin-bottom: 0.25rem;
-        }
-        .kpi-value {
+        .kpi-val {
             font-size: 1.6rem;
             font-weight: 700;
-            color: #0F172A;
-            letter-spacing: -0.025em;
+            color: #09090B;
+            letter-spacing: -0.03em;
             line-height: 1.15;
-            margin-bottom: 0.25rem;
-            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 0.3rem;
         }
         .kpi-sub {
             font-size: 0.78rem;
-            color: #475569;
-            margin-bottom: 0.7rem;
+            color: #52525B;
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 0.85rem;
         }
-        .kpi-footer {
-            border-top: 1px solid #F1F5F9;
-            padding-top: 0.5rem;
-            font-size: 0.73rem;
-            color: #64748B;
-        }
-        .pill-ok {
-            background-color: #ECFDF5;
-            color: #065F46;
-            border: 1px solid #A7F3D0;
-            padding: 2px 8px;
-            border-radius: 999px;
-            font-size: 0.68rem;
-            font-weight: 600;
+        .kpi-foot {
+            border-top: 1px solid #F4F4F5;
+            padding-top: 0.55rem;
+            font-size: 0.72rem;
+            color: #71717A;
             white-space: nowrap;
-        }
-        .pill-no {
-            background-color: #FEF2F2;
-            color: #991B1B;
-            border: 1px solid #FECACA;
-            padding: 2px 8px;
-            border-radius: 999px;
-            font-size: 0.68rem;
-            font-weight: 600;
-            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
-        /* Chart & Content Cards */
-        .chart-card-header {
-            margin-bottom: 0.4rem;
-        }
-        .chart-title {
-            font-size: 0.96rem;
+        /* Status Indikator Minimalis (Dot + Teks, Tanpa Pill Mencolok) */
+        .st-ind {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.72rem;
             font-weight: 600;
-            color: #0F172A;
-            margin: 0;
+            white-space: nowrap;
         }
-        .chart-desc {
+        .st-ind::before {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .st-ok { color: #047857; }
+        .st-ok::before { background-color: #059669; }
+        .st-no { color: #B91C1C; }
+        .st-no::before { background-color: #DC2626; }
+
+        /* Section Bar (Pakai div agar tidak dibajak H1/H2 Streamlit) */
+        .sec-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 1.65rem 0 0.75rem 0;
+        }
+        .sec-title {
+            font-size: 0.98rem;
+            font-weight: 600;
+            color: #09090B;
+            letter-spacing: -0.015em;
+        }
+        .sec-desc {
             font-size: 0.78rem;
-            color: #64748B;
+            color: #71717A;
+        }
+
+        /* Judul di Dalam Kartu Grafik */
+        .card-head {
+            margin-bottom: 0.35rem;
+        }
+        .card-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #09090B;
+            letter-spacing: -0.01em;
+        }
+        .card-sub {
+            font-size: 0.76rem;
+            color: #71717A;
             margin-top: 2px;
         }
-        [data-testid="stVerticalBlockBorderWrapper"] {
-            background-color: #FFFFFF !important;
-            border: 1px solid #E2E8F0 !important;
-            border-radius: 12px !important;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
-            padding: 1.15rem 1.3rem !important;
-        }
 
-        /* Eval Metric Grid */
+        /* Grid Metrik Evaluasi Model */
         .eval-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 0.65rem;
-            margin-top: 0.5rem;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.6rem;
+            margin-top: 0.9rem;
         }
-        .eval-box {
-            background-color: #F8FAFC;
-            border: 1px solid #E2E8F0;
-            border-radius: 9px;
-            padding: 0.7rem 0.85rem;
-        }
-        .eval-label {
-            font-size: 0.69rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: #64748B;
-        }
-        .eval-val {
-            font-size: 1.08rem;
-            font-weight: 700;
-            color: #0F172A;
-            margin-top: 2px;
-        }
-
-        /* Executive HTML Tables */
-        .bi-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 0.82rem;
-            margin-top: 0.35rem;
-        }
-        .bi-table thead th {
-            text-align: left;
-            font-size: 0.7rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: #64748B;
-            background-color: #F8FAFC;
-            padding: 0.65rem 0.85rem;
-            border-top: 1px solid #E2E8F0;
-            border-bottom: 1px solid #E2E8F0;
-        }
-        .bi-table tbody td {
+        .eval-cell {
+            background-color: #FAFAFA;
+            border: 1px solid #E4E4E7;
+            border-radius: 8px;
             padding: 0.68rem 0.85rem;
-            border-bottom: 1px solid #F1F5F9;
-            color: #1E293B;
-            vertical-align: middle;
         }
-        .bi-table tbody tr:hover { background-color: #F8FAFC; }
-        .text-right { text-align: right !important; }
-        .font-mono { font-variant-numeric: tabular-nums; font-weight: 600; }
-
-        /* Recommendation Cards */
-        .rec-card {
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
-            padding: 1.15rem 1.25rem;
-            height: 100%;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-        }
-        .rec-tag {
-            display: inline-block;
-            font-size: 0.67rem;
+        .eval-lbl {
+            font-size: 0.68rem;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            padding: 3px 9px;
-            border-radius: 6px;
-            margin-bottom: 0.6rem;
+            color: #71717A;
         }
-        .rec-tag-high { background-color: #FEF2F2; color: #991B1B; }
-        .rec-tag-med  { background-color: #FFFBEB; color: #92400E; }
-        .rec-tag-opt  { background-color: #ECFDF5; color: #065F46; }
-        .rec-title {
-            font-size: 0.95rem;
+        .eval-num {
+            font-size: 1.02rem;
             font-weight: 700;
-            color: #0F172A;
-            margin: 0 0 0.5rem 0;
+            color: #09090B;
+            font-variant-numeric: tabular-nums;
+            margin-top: 2px;
         }
-        .rec-body {
-            font-size: 0.82rem;
-            color: #475569;
+
+        /* Tabel Bersih */
+        .clean-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.81rem;
+            margin-top: 0.4rem;
+        }
+        .clean-table thead th {
+            text-align: left;
+            font-size: 0.69rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #71717A;
+            padding: 0.6rem 0.75rem;
+            border-bottom: 1px solid #E4E4E7;
+            background-color: #FAFAFA;
+        }
+        .clean-table tbody td {
+            padding: 0.68rem 0.75rem;
+            border-bottom: 1px solid #F4F4F5;
+            color: #18181B;
+            vertical-align: middle;
+        }
+        .clean-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+        .clean-table tbody tr:hover {
+            background-color: #FAFAFA;
+        }
+        .t-right { text-align: right !important; }
+        .t-num { font-variant-numeric: tabular-nums; font-weight: 500; }
+        .t-muted { color: #71717A; font-size: 0.74rem; }
+
+        /* Kartu Rekomendasi (CSS Grid Seragam, Aksen Garis Kiri Halus) */
+        .action-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.9rem;
+            margin-bottom: 1rem;
+        }
+        @media (max-width: 960px) {
+            .action-grid { grid-template-columns: 1fr; }
+        }
+        .action-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E4E4E7;
+            border-radius: 10px;
+            padding: 1.05rem 1.2rem;
+            box-shadow: 0 1px 2px rgba(9, 9, 11, 0.03);
+        }
+        .ac-high { border-left: 3px solid #DC2626; }
+        .ac-med  { border-left: 3px solid #D97706; }
+        .ac-ok   { border-left: 3px solid #059669; }
+        .ac-kicker {
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #71717A;
+            margin-bottom: 0.35rem;
+        }
+        .ac-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #09090B;
+            margin-bottom: 0.45rem;
+        }
+        .ac-text {
+            font-size: 0.81rem;
+            color: #52525B;
             line-height: 1.55;
             margin: 0;
-            padding-left: 1.1rem;
         }
-        .rec-body li { margin-bottom: 0.35rem; }
-
-        /* Download Button */
-        .stDownloadButton button {
-            background-color: #0F766E !important;
-            color: #FFFFFF !important;
-            border: none !important;
-            border-radius: 8px !important;
-            font-weight: 500 !important;
-            font-size: 0.82rem !important;
-            padding: 0.45rem 1rem !important;
-        }
-        .stDownloadButton button:hover {
-            background-color: #115E59 !important;
+        .ac-text strong {
+            color: #18181B;
+            font-weight: 600;
         }
     </style>
     """,
@@ -449,10 +481,10 @@ def fmt_rp_short(val: float) -> str:
     return fmt_rp(val)
 
 
-def status_pill(status: str) -> str:
+def status_dot(status: str) -> str:
     if status == "TERCAPAI":
-        return '<span class="pill-ok">✓ Tercapai</span>'
-    return '<span class="pill-no">✕ Belum Tercapai</span>'
+        return '<span class="st-ind st-ok">Tercapai</span>'
+    return '<span class="st-ind st-no">Belum Tercapai</span>'
 
 
 @st.cache_data
@@ -487,67 +519,65 @@ except Exception as e:
 
 
 # ==============================================================================
-# 4. TOP HEADER & INLINE FILTER BAR (TANPA SIDEBAR)
+# 4. STATE FILTER & PRA-HITUNG (AGAR HEADER DI ATAS TETAP DINAMIS)
 # ==============================================================================
 bulan_list = sorted(df_raw["bulan"].unique())
 status_batch_list = sorted(df_raw["status_expired"].dropna().unique())
 
-with st.container(border=True):
-    f1, f2, f3 = st.columns([2.2, 2.0, 1.8], gap="medium")
-    with f1:
-        st.markdown('<div class="filter-label">Filter Periode Bulan</div>', unsafe_allow_html=True)
+if "flt_bulan" not in st.session_state:
+    st.session_state.flt_bulan = bulan_list
+if "flt_batch" not in st.session_state:
+    st.session_state.flt_batch = status_batch_list
+
+# Placeholder header & toolbar agar urutan visual: Header -> Filter -> KPI
+header_slot = st.empty()
+
+with card_box("filter"):
+    c_f1, c_f2, c_btn = st.columns([2.3, 2.1, 1.1], gap="medium", vertical_alignment="bottom")
+    with c_f1:
+        st.markdown('<div class="tb-label">Periode Bulan</div>', unsafe_allow_html=True)
         selected_bulan = st.multiselect(
             "Periode Bulan",
             options=bulan_list,
             default=bulan_list,
             label_visibility="collapsed",
         )
-    with f2:
-        st.markdown('<div class="filter-label">Filter Status Batch Produk</div>', unsafe_allow_html=True)
+    with c_f2:
+        st.markdown('<div class="tb-label">Status Batch Produk</div>', unsafe_allow_html=True)
         selected_batch = st.multiselect(
             "Status Batch",
             options=status_batch_list,
             default=status_batch_list,
             label_visibility="collapsed",
         )
-    with f3:
-        df_temp = df_raw[
-            (df_raw["bulan"].isin(selected_bulan)) & (df_raw["status_expired"].isin(selected_batch))
-        ]
-        st.markdown('<div class="filter-label">Cakupan Data Terfilter</div>', unsafe_allow_html=True)
-        st.markdown(
-            f"""
-            <div class="inline-stats">
-                <div class="inline-stat-item">
-                    <div class="inline-stat-num">{len(df_temp):,}</div>
-                    <div class="inline-stat-lbl">Transaksi</div>
-                </div>
-                <div class="inline-stat-item">
-                    <div class="inline-stat-num">{int(df_temp['jumlah'].sum()) if not df_temp.empty else 0:,}</div>
-                    <div class="inline-stat-lbl">Unit Terjual</div>
-                </div>
-                <div class="inline-stat-item">
-                    <div class="inline-stat-num">{df_temp['kode_produk'].nunique() if not df_temp.empty else 0}</div>
-                    <div class="inline-stat-lbl">SKU Aktif</div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    with c_btn:
+        export_slot = st.empty()
 
 df = df_raw[
     (df_raw["bulan"].isin(selected_bulan)) & (df_raw["status_expired"].isin(selected_batch))
 ].copy()
 
 if df.empty:
-    st.warning("Tidak ada data transaksi untuk kombinasi filter yang dipilih. Silakan pilih minimal satu bulan dan status batch.")
+    header_slot.markdown(
+        """
+        <div class="page-header">
+            <div>
+                <div class="page-context">Apotek Analytics · Balanced Scorecard</div>
+                <div class="page-title">Dashboard Penjualan & Inventori Apotek</div>
+                <div class="page-meta">Pilih minimal satu bulan dan status batch untuk menampilkan data.</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.warning("Tidak ada transaksi pada kombinasi filter yang dipilih.")
     st.stop()
 
 
 # ==============================================================================
-# 5. PERHITUNGAN 5 KPI & MODEL PREDIKTIF (RANDOM FOREST)
+# 5. PERHITUNGAN 5 KPI & MODEL RANDOM FOREST
 # ==============================================================================
-# KPI 1: Total Omzet & Laba Kotor
+# KPI 1: Omzet & Laba Kotor
 target_omzet = 30_000_000
 target_laba = 9_000_000
 total_omzet = float(df["total_penjualan"].sum())
@@ -559,7 +589,7 @@ target_margin = 30.00
 margin_laba = (total_laba / total_omzet) * 100 if total_omzet > 0 else 0.0
 status_kpi2 = "TERCAPAI" if margin_laba >= target_margin else "TIDAK TERCAPAI"
 
-# KPI 3: Kesiapan Stok Top 10 Produk Penyumbang Laba
+# KPI 3: Kesiapan Stok Top 10 Produk Laba Tertinggi
 top10_produk = (
     df.groupby(["nama_produk", "status_stok", "lokasi_rak"], dropna=False)
     .agg(
@@ -592,7 +622,7 @@ realisasi_expired_pct = float(exp_row["persentase_omzet"].values[0]) if not exp_
 realisasi_expired_rp = float(exp_row["total_omzet"].values[0]) if not exp_row.empty else 0.0
 status_kpi4 = "TERCAPAI" if realisasi_expired_pct == 0 else "TIDAK TERCAPAI"
 
-# KPI 5: Proyeksi Pendapatan Mingguan (Random Forest Regressor)
+# KPI 5: Peramalan Pendapatan Mingguan (Random Forest Regressor)
 weekly_df = (
     df_raw.groupby("minggu_mulai")
     .agg(
@@ -665,127 +695,102 @@ for step in range(1, 3):
 
 df_pred = pd.DataFrame(prediksi_list)
 status_kpi5 = "TERCAPAI" if (df_pred["Prediksi_Pendapatan"] >= target_mingguan).all() else "TIDAK TERCAPAI"
-tercapai_count = sum(
-    s == "TERCAPAI" for s in [status_kpi1, status_kpi2, status_kpi3, status_kpi4, status_kpi5]
+all_statuses = [status_kpi1, status_kpi2, status_kpi3, status_kpi4, status_kpi5]
+tercapai_count = sum(s == "TERCAPAI" for s in all_statuses)
+
+ringkasan_kpi = pd.DataFrame(
+    [
+        {"Kode": "KPI 1", "Perspektif": "Keuangan", "Indikator": "Total Omzet & Laba Kotor", "Target": "Omzet ≥ Rp 30 Jt & Laba ≥ Rp 9 Jt", "Realisasi": f"Omzet {fmt_rp(total_omzet)} | Laba {fmt_rp(total_laba)}", "Status": status_kpi1},
+        {"Kode": "KPI 2", "Perspektif": "Keuangan", "Indikator": "Margin Laba Bersih (%)", "Target": "≥ 30,00%", "Realisasi": f"{margin_laba:.2f}%".replace(".", ","), "Status": status_kpi2},
+        {"Kode": "KPI 3", "Perspektif": "Proses Internal", "Indikator": "Kesiapan Stok Top 10 Produk", "Target": "0 Produk Stok Menipis", "Realisasi": f"{len(top10_menipis)} Produk Stok Menipis", "Status": status_kpi3},
+        {"Kode": "KPI 4", "Perspektif": "Proses Internal", "Indikator": "Rasio Penjualan Batch Expired", "Target": "0,00%", "Realisasi": f"{realisasi_expired_pct:.2f}% ({fmt_rp(realisasi_expired_rp)})".replace(".", ",", 1), "Status": status_kpi4},
+        {"Kode": "KPI 5", "Perspektif": "Keuangan (Prediktif)", "Indikator": "Proyeksi Pendapatan Mingguan", "Target": "≥ Rp 2.500.000 / minggu", "Realisasi": f"W+1: {fmt_rp(df_pred['Prediksi_Pendapatan'].iloc[0])} | W+2: {fmt_rp(df_pred['Prediksi_Pendapatan'].iloc[1])}", "Status": status_kpi5},
+    ]
 )
 
+# Isi Header di posisi paling atas & tombol export di toolbar
 tgl_min = df["tanggal"].min().strftime("%d %b %Y")
 tgl_max = df["tanggal"].max().strftime("%d %b %Y")
+dots_html = "".join(
+    f'<span class="s-dot {"s-dot-ok" if s == "TERCAPAI" else "s-dot-no"}"></span>'
+    for s in all_statuses
+)
 
-
-# ==============================================================================
-# 6. EXECUTIVE HEADER BANNER (DI ATAS KPI CARDS)
-# ==============================================================================
-st.markdown(
+header_slot.markdown(
     f"""
-    <div class="exec-header">
-        <div class="exec-brand-row">
-            <div class="exec-logo">BI</div>
-            <div>
-                <div class="exec-kicker">Balanced Scorecard · Data Warehouse & Business Intelligence</div>
-                <h1 class="exec-title">Executive Dashboard — Penjualan & Inventori Apotek</h1>
-                <div class="exec-subtitle">Evaluasi 5 KPI Perspektif Keuangan, Proses Internal, dan Peramalan Pendapatan (Kelompok 6)</div>
+    <div class="page-header">
+        <div>
+            <div class="page-context">Apotek Analytics · Balanced Scorecard · Kelompok 6</div>
+            <div class="page-title">Kinerja Penjualan & Inventori Apotek</div>
+            <div class="page-meta">
+                {tgl_min} – {tgl_max}
+                <span class="sep">•</span>{len(df):,} transaksi
+                <span class="sep">•</span>{int(df['jumlah'].sum()):,} unit terjual
+                <span class="sep">•</span>{df['kode_produk'].nunique()} SKU aktif
             </div>
         </div>
-        <div class="header-badges">
-            <div class="meta-badge">Rentang: <strong>{tgl_min} – {tgl_max}</strong></div>
-            <div class="meta-badge meta-badge-accent">Capaian KPI: <strong>{tercapai_count} / 5 Tercapai</strong></div>
+        <div class="score-summary">
+            <span class="score-dots">{dots_html}</span>
+            <span><strong>{tercapai_count} dari 5</strong> KPI tercapai</span>
         </div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-
-# ==============================================================================
-# 7. BARIS 5 KARTU KPI (SIMETRIS & RAPI)
-# ==============================================================================
-k1, k2, k3, k4, k5 = st.columns(5, gap="medium")
-
-kpi3_sub = (
-    f"{top10_menipis.iloc[0]['nama_produk']} (sisa {int(top10_menipis.iloc[0]['stok_akhir'])} unit)"
-    if not top10_menipis.empty
-    else "Seluruh Top 10 stok aman"
+export_slot.download_button(
+    label="Unduh Rekap (.csv)",
+    data=ringkasan_kpi.to_csv(index=False).encode("utf-8"),
+    file_name="rekapitulasi_5_kpi_apotek.csv",
+    mime="text/csv",
+    use_container_width=True,
 )
 
-cards_data = [
-    (
-        k1,
-        "KPI 1 · Keuangan",
-        "Total Omzet & Laba",
-        fmt_rp_short(total_omzet),
-        f"Laba Kotor: {fmt_rp_short(total_laba)}",
-        "Target: Omzet ≥ Rp 30 Jt & Laba ≥ Rp 9 Jt",
-        status_kpi1,
-    ),
-    (
-        k2,
-        "KPI 2 · Keuangan",
-        "Margin Laba Bersih",
-        f"{margin_laba:.2f}%".replace(".", ","),
-        f"{margin_laba - target_margin:+.2f}% dari ambang target".replace(".", ","),
-        "Target: ≥ 30,00%",
-        status_kpi2,
-    ),
-    (
-        k3,
-        "KPI 3 · Proses Internal",
-        "Stok Top 10 Produk",
-        f"{len(top10_menipis)} Produk",
-        kpi3_sub,
-        "Target: 0 Produk Stok Menipis",
-        status_kpi3,
-    ),
-    (
-        k4,
-        "KPI 4 · Proses Internal",
-        "Rasio Batch Expired",
-        f"{realisasi_expired_pct:.2f}%".replace(".", ","),
-        f"Nilai omzet: {fmt_rp(realisasi_expired_rp)}",
-        "Target: 0,00% (Zero Expired Sales)",
-        status_kpi4,
-    ),
-    (
-        k5,
-        "KPI 5 · Prediktif AI",
-        "Proyeksi Minggu +1",
-        fmt_rp_short(df_pred["Prediksi_Pendapatan"].iloc[0]),
-        f"Minggu +2: {fmt_rp_short(df_pred['Prediksi_Pendapatan'].iloc[1])}",
-        "Target: ≥ Rp 2,50 Jt / minggu",
-        status_kpi5,
-    ),
+
+# ==============================================================================
+# 6. BARIS 5 KARTU KPI (UNIFIED CSS GRID — TINGGI SERAGAM)
+# ==============================================================================
+kpi3_sub = (
+    f"{top10_menipis.iloc[0]['nama_produk']} · sisa {int(top10_menipis.iloc[0]['stok_akhir'])} unit"
+    if not top10_menipis.empty
+    else "Seluruh Top 10 aman"
+)
+
+kpi_cards = [
+    ("Total Omzet", fmt_rp_short(total_omzet), f"Laba kotor {fmt_rp_short(total_laba)}", "Target ≥ Rp 30 Jt · Laba ≥ Rp 9 Jt", status_kpi1),
+    ("Margin Laba", f"{margin_laba:.2f}%".replace(".", ","), f"{margin_laba - target_margin:+.2f} pp vs target".replace(".", ","), "Target ≥ 30,00%", status_kpi2),
+    ("Stok Top 10", f"{len(top10_menipis)} Produk", kpi3_sub, "Target 0 produk menipis", status_kpi3),
+    ("Batch Expired", f"{realisasi_expired_pct:.2f}%".replace(".", ","), f"Nilai {fmt_rp(realisasi_expired_rp)}", "Target 0,00% penjualan expired", status_kpi4),
+    ("Proyeksi W+1", fmt_rp_short(df_pred["Prediksi_Pendapatan"].iloc[0]), f"W+2: {fmt_rp_short(df_pred['Prediksi_Pendapatan'].iloc[1])}", "Target ≥ Rp 2,50 Jt / minggu", status_kpi5),
 ]
 
-for col, code, name, val, sub, target_txt, stat in cards_data:
-    top_cls = "kpi-top-ok" if stat == "TERCAPAI" else "kpi-top-no"
-    with col:
-        st.markdown(
-            f"""
-            <div class="kpi-card {top_cls}">
-                <div>
-                    <div class="kpi-meta-row">
-                        <span class="kpi-code">{code}</span>
-                        {status_pill(stat)}
-                    </div>
-                    <div class="kpi-name">{name}</div>
-                    <div class="kpi-value">{val}</div>
-                    <div class="kpi-sub">{sub}</div>
-                </div>
-                <div class="kpi-footer">{target_txt}</div>
+kpi_html_items = ""
+for lbl, val, sub, foot, stat in kpi_cards:
+    kpi_html_items += f"""
+    <div class="kpi-item">
+        <div>
+            <div class="kpi-top">
+                <span class="kpi-label">{lbl}</span>
+                {status_dot(stat)}
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            <div class="kpi-val">{val}</div>
+            <div class="kpi-sub">{sub}</div>
+        </div>
+        <div class="kpi-foot">{foot}</div>
+    </div>
+    """
+
+st.markdown(f'<div class="kpi-grid">{kpi_html_items}</div>', unsafe_allow_html=True)
 
 
 # ==============================================================================
-# 8. BAGIAN 1: ANALISIS KEUANGAN & PROSES INTERNAL (GRID 2x2)
+# 7. BAGIAN KINERJA KEUANGAN & INVENTORI (GRID 2x2)
 # ==============================================================================
 st.markdown(
     """
-    <div class="section-heading">
-        <h2 class="section-title">1. Kinerja Keuangan & Kesiapan Inventori (KPI 1 – KPI 4)</h2>
-        <span class="section-sub">Visualisasi deskriptif profitabilitas bulanan, stok produk unggulan, dan kualitas batch</span>
+    <div class="sec-bar">
+        <div class="sec-title">Kinerja Keuangan & Kesiapan Inventori</div>
+        <div class="sec-desc">KPI 1 – KPI 4 · Profitabilitas bulanan, stok kontributor laba, dan kualitas batch</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -793,10 +798,10 @@ st.markdown(
 
 PLOTLY_CFG = {"displayModeBar": False}
 BASE_LAYOUT = dict(
-    font=dict(family="Inter, sans-serif", color="#334155", size=12),
+    font=dict(family="Inter, sans-serif", color="#52525B", size=11.5),
     paper_bgcolor="rgba(0,0,0,0)",
     plot_bgcolor="rgba(0,0,0,0)",
-    hoverlabel=dict(bgcolor="#0F172A", font_color="#FFFFFF", font_size=12),
+    hoverlabel=dict(bgcolor="#18181B", font_color="#FFFFFF", font_size=12, bordercolor="#18181B"),
 )
 
 monthly_kpi = df.groupby("bulan")[["total_penjualan", "laba"]].sum().reset_index()
@@ -805,12 +810,12 @@ monthly_kpi["margin_pct"] = (monthly_kpi["laba"] / monthly_kpi["total_penjualan"
 r1_c1, r1_c2 = st.columns(2, gap="medium")
 
 with r1_c1:
-    with st.container(border=True):
+    with card_box("kpi1"):
         st.markdown(
             """
-            <div class="chart-card-header">
-                <div class="chart-title">Tren Omzet & Laba Kotor Bulanan (KPI 1)</div>
-                <div class="chart-desc">Perbandingan total pendapatan penjualan dan laba kotor operasional per periode</div>
+            <div class="card-head">
+                <div class="card-title">Tren Omzet & Laba Kotor Bulanan</div>
+                <div class="card-sub">KPI 1 · Perbandingan pendapatan penjualan dan laba kotor tiap periode</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -821,7 +826,7 @@ with r1_c1:
                 x=monthly_kpi["bulan"],
                 y=monthly_kpi["total_penjualan"],
                 name="Total Omzet",
-                marker_color="#0F766E",
+                marker_color="#18181B",
                 hovertemplate="<b>%{x}</b><br>Omzet: Rp %{y:,.0f}<extra></extra>",
             )
         )
@@ -830,30 +835,30 @@ with r1_c1:
                 x=monthly_kpi["bulan"],
                 y=monthly_kpi["laba"],
                 name="Laba Kotor",
-                marker_color="#38BDF8",
+                marker_color="#2563EB",
                 hovertemplate="<b>%{x}</b><br>Laba: Rp %{y:,.0f}<extra></extra>",
             )
         )
         fig1.update_layout(
             **BASE_LAYOUT,
             barmode="group",
-            bargap=0.3,
-            bargroupgap=0.08,
-            height=300,
-            margin=dict(l=10, r=10, t=35, b=10),
+            bargap=0.34,
+            bargroupgap=0.1,
+            height=290,
+            margin=dict(l=8, r=8, t=34, b=8),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
-            xaxis=dict(showgrid=False, title=None),
-            yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
+            xaxis=dict(showgrid=False, title=None, linecolor="#E4E4E7"),
+            yaxis=dict(showgrid=True, gridcolor="#F4F4F5", title=None, tickprefix="Rp "),
         )
         st.plotly_chart(fig1, use_container_width=True, config=PLOTLY_CFG)
 
 with r1_c2:
-    with st.container(border=True):
+    with card_box("kpi2"):
         st.markdown(
             """
-            <div class="chart-card-header">
-                <div class="chart-title">Konsistensi Margin Laba Bersih % (KPI 2)</div>
-                <div class="chart-desc">Realisasi rasio profitabilitas tiap bulan terhadap ambang batas target 30,00%</div>
+            <div class="card-head">
+                <div class="card-title">Konsistensi Margin Laba Bersih (%)</div>
+                <div class="card-sub">KPI 2 · Realisasi margin bulanan terhadap ambang target 30,00%</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -867,11 +872,11 @@ with r1_c2:
                 name="Margin Laba",
                 text=[f"{v:.1f}%" for v in monthly_kpi["margin_pct"]],
                 textposition="top center",
-                textfont=dict(size=11, color="#0F172A"),
-                line=dict(color="#2563EB", width=3),
-                marker=dict(size=8, color="#FFFFFF", line=dict(color="#2563EB", width=2.5)),
+                textfont=dict(size=11, color="#18181B"),
+                line=dict(color="#2563EB", width=2.5),
+                marker=dict(size=7, color="#FFFFFF", line=dict(color="#2563EB", width=2.2)),
                 fill="tozeroy",
-                fillcolor="rgba(37, 99, 235, 0.08)",
+                fillcolor="rgba(37, 99, 235, 0.06)",
                 hovertemplate="<b>%{x}</b><br>Margin: %{y:.2f}%<extra></extra>",
             )
         )
@@ -879,19 +884,20 @@ with r1_c2:
             y=target_margin,
             line_dash="dash",
             line_color="#DC2626",
-            line_width=1.5,
+            line_width=1.3,
             annotation_text="Target 30%",
             annotation_position="bottom right",
             annotation_font_color="#DC2626",
+            annotation_font_size=11,
         )
         y_top = max(float(monthly_kpi["margin_pct"].max()) + 10, 42)
         fig2.update_layout(
             **BASE_LAYOUT,
-            height=300,
-            margin=dict(l=10, r=10, t=35, b=10),
+            height=290,
+            margin=dict(l=8, r=8, t=34, b=8),
             showlegend=False,
-            xaxis=dict(showgrid=False, title=None),
-            yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, ticksuffix="%", range=[0, y_top]),
+            xaxis=dict(showgrid=False, title=None, linecolor="#E4E4E7"),
+            yaxis=dict(showgrid=True, gridcolor="#F4F4F5", title=None, ticksuffix="%", range=[0, y_top]),
         )
         st.plotly_chart(fig2, use_container_width=True, config=PLOTLY_CFG)
 
@@ -899,12 +905,12 @@ st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
 r2_c1, r2_c2 = st.columns([1.45, 1], gap="medium")
 
 with r2_c1:
-    with st.container(border=True):
+    with card_box("kpi3"):
         st.markdown(
             """
-            <div class="chart-card-header">
-                <div class="chart-title">Top 10 Produk Penyumbang Laba & Kesiapan Stok (KPI 3)</div>
-                <div class="chart-desc">Pemetaan kontributor laba utama untuk mendeteksi risiko kekosongan stok (stok menipis)</div>
+            <div class="card-head">
+                <div class="card-title">Top 10 Produk Penyumbang Laba & Status Stok</div>
+                <div class="card-sub">KPI 3 · Deteksi produk berkontribusi tinggi yang berisiko kehabisan stok</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -916,7 +922,7 @@ with r2_c1:
             y="nama_produk",
             color="status_stok",
             orientation="h",
-            color_discrete_map={"Aman": "#0F766E", "Stok Menipis": "#E11D48"},
+            color_discrete_map={"Aman": "#334155", "Stok Menipis": "#DC2626"},
             custom_data=["total_unit", "stok_akhir", "lokasi_rak"],
         )
         fig3.update_traces(
@@ -927,21 +933,21 @@ with r2_c1:
         )
         fig3.update_layout(
             **BASE_LAYOUT,
-            height=345,
-            margin=dict(l=10, r=15, t=35, b=10),
+            height=330,
+            margin=dict(l=8, r=12, t=34, b=8),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
-            xaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
+            xaxis=dict(showgrid=True, gridcolor="#F4F4F5", title=None, tickprefix="Rp "),
             yaxis=dict(showgrid=False, title=None),
         )
         st.plotly_chart(fig3, use_container_width=True, config=PLOTLY_CFG)
 
 with r2_c2:
-    with st.container(border=True):
+    with card_box("kpi4"):
         st.markdown(
             """
-            <div class="chart-card-header">
-                <div class="chart-title">Komposisi Omzet per Status Batch (KPI 4)</div>
-                <div class="chart-desc">Proporsi penjualan produk aktif, non-batch, dan batch kedaluwarsa</div>
+            <div class="card-head">
+                <div class="card-title">Komposisi Omzet per Status Batch</div>
+                <div class="card-sub">KPI 4 · Proporsi transaksi produk aktif, non-batch, dan expired</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -950,23 +956,24 @@ with r2_c2:
             kpi_batch,
             values="total_omzet",
             names="status_expired",
-            hole=0.62,
+            hole=0.65,
             color="status_expired",
-            color_discrete_map={"Aktif": "#059669", "Non-Batch": "#0284C7", "Expired": "#E11D48"},
+            color_discrete_map={"Aktif": "#18181B", "Non-Batch": "#CBD5E1", "Expired": "#DC2626"},
         )
         fig4.update_traces(
             textposition="outside",
             textinfo="percent",
+            textfont=dict(size=11.5, color="#18181B"),
             hovertemplate="<b>%{label}</b><br>Omzet: Rp %{value:,.0f}<br>Proporsi: %{percent}<extra></extra>",
         )
         fig4.update_layout(
             **BASE_LAYOUT,
-            height=345,
-            margin=dict(l=10, r=10, t=25, b=10),
+            height=330,
+            margin=dict(l=8, r=8, t=22, b=10),
             legend=dict(orientation="h", yanchor="bottom", y=-0.08, xanchor="center", x=0.5, title=None),
             annotations=[
                 dict(
-                    text=f"<b>{fmt_rp_short(total_omzet)}</b><br><span style='font-size:11px;color:#64748B'>Total Omzet</span>",
+                    text=f"<b style='color:#09090B'>{fmt_rp_short(total_omzet)}</b><br><span style='font-size:11px;color:#71717A'>Total Omzet</span>",
                     x=0.5,
                     y=0.5,
                     font_size=14,
@@ -978,13 +985,13 @@ with r2_c2:
 
 
 # ==============================================================================
-# 9. BAGIAN 2: PERAMALAN PENDAPATAN MINGGUAN — RANDOM FOREST (KPI 5)
+# 8. BAGIAN PERAMALAN PENDAPATAN MINGGUAN (KPI 5)
 # ==============================================================================
 st.markdown(
     """
-    <div class="section-heading">
-        <h2 class="section-title">2. Proyeksi Pendapatan Mingguan — Random Forest Regressor (KPI 5)</h2>
-        <span class="section-sub">Model prediktif deret waktu berbasis fitur lag mingguan dan evaluasi akurasi holdout</span>
+    <div class="sec-bar">
+        <div class="sec-title">Peramalan Pendapatan Mingguan</div>
+        <div class="sec-desc">KPI 5 · Model Random Forest Regressor berbasis deret waktu minggu penuh (≥ 5 hari aktif)</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -993,12 +1000,12 @@ st.markdown(
 p_left, p_right = st.columns([1.45, 1], gap="medium")
 
 with p_left:
-    with st.container(border=True):
+    with card_box("kpi5_chart"):
         st.markdown(
             """
-            <div class="chart-card-header">
-                <div class="chart-title">Tren Pendapatan Aktual & Proyeksi 2 Minggu Ke Depan (W+1 & W+2)</div>
-                <div class="chart-desc">Agregasi minggu penuh (≥ 5 hari transaksi aktif) dibandingkan dengan target Rp 2,50 Jt/minggu</div>
+            <div class="card-head">
+                <div class="card-title">Pendapatan Aktual & Proyeksi 2 Minggu Ke Depan</div>
+                <div class="card-sub">Perbandingan tren historis dan proyeksi W+1 – W+2 terhadap target Rp 2,50 Jt/minggu</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1010,8 +1017,8 @@ with p_left:
                 y=weekly_full["total_pendapatan"],
                 mode="lines+markers",
                 name="Aktual Mingguan",
-                line=dict(color="#0F766E", width=2.8),
-                marker=dict(size=7, color="#0F766E"),
+                line=dict(color="#18181B", width=2.4),
+                marker=dict(size=6, color="#18181B"),
                 hovertemplate="<b>Minggu %{x|%d %b %Y}</b><br>Aktual: Rp %{y:,.0f}<extra></extra>",
             )
         )
@@ -1021,8 +1028,8 @@ with p_left:
                 y=[weekly_full["total_pendapatan"].iloc[-1]] + list(df_pred["Prediksi_Pendapatan"]),
                 mode="lines+markers",
                 name="Proyeksi W+1 & W+2",
-                line=dict(color="#2563EB", width=2.8, dash="dash"),
-                marker=dict(symbol="diamond", size=9, color="#2563EB"),
+                line=dict(color="#2563EB", width=2.4, dash="dash"),
+                marker=dict(symbol="diamond", size=8, color="#2563EB"),
                 hovertemplate="<b>%{x|%d %b %Y}</b><br>Proyeksi: Rp %{y:,.0f}<extra></extra>",
             )
         )
@@ -1030,28 +1037,29 @@ with p_left:
             y=target_mingguan,
             line_dash="dot",
             line_color="#059669",
-            line_width=1.6,
+            line_width=1.4,
             annotation_text="Target Rp 2,5 Jt/minggu",
             annotation_position="bottom right",
             annotation_font_color="#059669",
+            annotation_font_size=11,
         )
         fig5.update_layout(
             **BASE_LAYOUT,
-            height=355,
-            margin=dict(l=10, r=15, t=35, b=10),
+            height=330,
+            margin=dict(l=8, r=12, t=34, b=8),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
-            xaxis=dict(showgrid=False, title=None),
-            yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
+            xaxis=dict(showgrid=False, title=None, linecolor="#E4E4E7"),
+            yaxis=dict(showgrid=True, gridcolor="#F4F4F5", title=None, tickprefix="Rp "),
         )
         st.plotly_chart(fig5, use_container_width=True, config=PLOTLY_CFG)
 
 with p_right:
-    with st.container(border=True):
+    with card_box("kpi5_eval"):
         st.markdown(
             """
-            <div class="chart-card-header">
-                <div class="chart-title">Hasil Proyeksi & Evaluasi Model</div>
-                <div class="chart-desc">Target mingguan Rp 2.500.000 & pengujian 3 minggu terakhir</div>
+            <div class="card-head">
+                <div class="card-title">Hasil Proyeksi & Evaluasi Holdout</div>
+                <div class="card-sub">Validasi akurasi model pada 3 minggu penuh terakhir</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1060,22 +1068,22 @@ with p_right:
         for _, row in df_pred.iterrows():
             pred_rows_html += (
                 f"<tr>"
-                f"<td><strong>{row['Horizon']}</strong><br><span style='font-size:0.73rem;color:#64748B'>{row['Periode']}</span></td>"
-                f"<td class='text-right font-mono'>{fmt_rp(row['Prediksi_Pendapatan'])}</td>"
-                f"<td class='text-right'>{status_pill(row['Status'])}</td>"
+                f"<td><strong>{row['Horizon']}</strong><br><span class='t-muted'>{row['Periode']}</span></td>"
+                f"<td class='t-right t-num'>{fmt_rp(row['Prediksi_Pendapatan'])}</td>"
+                f"<td class='t-right'>{status_dot(row['Status'])}</td>"
                 f"</tr>"
             )
         st.markdown(
             f"""
-            <table class="bi-table">
-                <thead><tr><th>Periode</th><th class="text-right">Prediksi</th><th class="text-right">Status</th></tr></thead>
+            <table class="clean-table">
+                <thead><tr><th>Periode</th><th class="t-right">Prediksi</th><th class="t-right">Status</th></tr></thead>
                 <tbody>{pred_rows_html}</tbody>
             </table>
-            <div class="eval-grid" style="margin-top:0.9rem;">
-                <div class="eval-box"><div class="eval-label">MAE (Mean Abs Error)</div><div class="eval-val">{fmt_rp(mae)}</div></div>
-                <div class="eval-box"><div class="eval-label">RMSE</div><div class="eval-val">{fmt_rp(rmse)}</div></div>
-                <div class="eval-box"><div class="eval-label">MAPE</div><div class="eval-val">{mape:.2f}%</div></div>
-                <div class="eval-box"><div class="eval-label">R² Score</div><div class="eval-val">{r2:.4f}</div></div>
+            <div class="eval-grid">
+                <div class="eval-cell"><div class="eval-lbl">MAE</div><div class="eval-num">{fmt_rp(mae)}</div></div>
+                <div class="eval-cell"><div class="eval-lbl">RMSE</div><div class="eval-num">{fmt_rp(rmse)}</div></div>
+                <div class="eval-cell"><div class="eval-lbl">MAPE</div><div class="eval-num">{mape:.2f}%</div></div>
+                <div class="eval-cell"><div class="eval-lbl">R² Score</div><div class="eval-num">{r2:.4f}</div></div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1083,13 +1091,13 @@ with p_right:
 
 
 # ==============================================================================
-# 10. BAGIAN 3: REKOMENDASI EKSEKUTIF & REKAPITULASI 5 KPI
+# 9. TINDAK LANJUT & REKAPITULASI 5 KPI
 # ==============================================================================
 st.markdown(
     """
-    <div class="section-heading">
-        <h2 class="section-title">3. Rekomendasi Strategis & Rekapitulasi Evaluasi KPI</h2>
-        <span class="section-sub">Rencana tindak lanjut operasional dan ringkasan status Balanced Scorecard</span>
+    <div class="sec-bar">
+        <div class="sec-title">Tindak Lanjut Operasional & Rekapitulasi KPI</div>
+        <div class="sec-desc">Prioritas tindakan berbasis data dan ringkasan capaian Balanced Scorecard</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -1097,115 +1105,70 @@ st.markdown(
 
 if not top10_menipis.empty:
     top_risk = top10_menipis.iloc[0]
-    rec1_item = (
-        f"Segera lakukan <i>reorder</i> prioritas untuk <strong>{top_risk['nama_produk']}</strong> "
-        f"(penyumbang laba {fmt_rp(top_risk['total_laba'])}, sisa stok {int(top_risk['stok_akhir'])} unit di <i>{top_risk['lokasi_rak']}</i>)."
+    rec1_desc = (
+        f"Lakukan <i>reorder</i> segera untuk <strong>{top_risk['nama_produk']}</strong> "
+        f"(laba {fmt_rp(top_risk['total_laba'])}, sisa {int(top_risk['stok_akhir'])} unit di {top_risk['lokasi_rak']}) "
+        f"dan aktifkan peringatan otomatis saat stok menyentuh batas minimum."
     )
 else:
-    rec1_item = "Seluruh Top 10 produk penyumbang laba pada filter aktif saat ini berada pada status stok <strong>Aman</strong>."
+    rec1_desc = "Seluruh Top 10 produk penyumbang laba pada filter aktif saat ini berada pada level stok aman."
 
-rec1, rec2, rec3 = st.columns(3, gap="medium")
-with rec1:
-    st.markdown(
-        f"""
-        <div class="rec-card">
-            <span class="rec-tag rec-tag-high">Prioritas Tinggi · KPI 3</span>
-            <div class="rec-title">Restock Prioritas Produk Laba Tertinggi</div>
-            <ul class="rec-body">
-                <li>{rec1_item}</li>
-                <li>Aktifkan notifikasi otomatis (<i>reorder point alert</i>) saat <code>stok_akhir &le; stok_minimum</code> untuk mencegah <i>lost sales</i>.</li>
-            </ul>
+st.markdown(
+    f"""
+    <div class="action-grid">
+        <div class="action-card ac-high">
+            <div class="ac-kicker">KPI 3 · Prioritas Segera</div>
+            <div class="ac-title">Restock Produk Laba Tertinggi</div>
+            <p class="ac-text">{rec1_desc}</p>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-with rec2:
-    st.markdown(
-        f"""
-        <div class="rec-card">
-            <span class="rec-tag rec-tag-med">Audit Operasional · KPI 4</span>
-            <div class="rec-title">Eliminasi Penjualan Batch Expired (FEFO)</div>
-            <ul class="rec-body">
-                <li>Tercatat <strong>{realisasi_expired_pct:.2f}% omzet ({fmt_rp(realisasi_expired_rp)})</strong> berasal dari batch berstatus <i>Expired</i>.</li>
-                <li>Terapkan rotasi <strong>FEFO (First Expired, First Out)</strong> dengan peringatan dini 90 hari sebelum kedaluwarsa serta blokir transaksi POS otomatis.</li>
-            </ul>
+        <div class="action-card ac-med">
+            <div class="ac-kicker">KPI 4 · Pengendalian Batch</div>
+            <div class="ac-title">Terapkan Rotasi FEFO & Blokir POS</div>
+            <p class="ac-text">Masih tercatat <strong>{realisasi_expired_pct:.2f}% omzet ({fmt_rp(realisasi_expired_rp)})</strong> dari batch kedaluwarsa. Terapkan rotasi <strong>First Expired, First Out</strong> dengan peringatan 90 hari sebelum kedaluwarsa.</p>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-with rec3:
-    st.markdown(
-        f"""
-        <div class="rec-card">
-            <span class="rec-tag rec-tag-opt">Pertumbuhan · KPI 1, 2 & 5</span>
-            <div class="rec-title">Optimalisasi Kas & Pengadaan Mingguan</div>
-            <ul class="rec-body">
-                <li>Margin laba tercatat sehat di <strong>{margin_laba:.2f}%</strong> dengan proyeksi pendapatan <strong>{fmt_rp_short(df_pred['Prediksi_Pendapatan'].min())} – {fmt_rp_short(df_pred['Prediksi_Pendapatan'].max())}/minggu</strong>.</li>
-                <li>Alokasikan anggaran pengadaan mingguan secara proporsional pada produk <i>fast-moving</i> bermargin tinggi.</li>
-            </ul>
+        <div class="action-card ac-ok">
+            <div class="ac-kicker">KPI 1, 2 & 5 · Pertumbuhan</div>
+            <div class="ac-title">Jaga Alokasi Pengadaan Mingguan</div>
+            <p class="ac-text">Margin sehat di <strong>{margin_laba:.2f}%</strong> dengan proyeksi <strong>{fmt_rp_short(df_pred['Prediksi_Pendapatan'].min())} – {fmt_rp_short(df_pred['Prediksi_Pendapatan'].max())}/minggu</strong>. Fokuskan modal kerja pada SKU <i>fast-moving</i> bermargin tinggi.</p>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-st.markdown("<div style='height: 0.9rem;'></div>", unsafe_allow_html=True)
-
-ringkasan_kpi = pd.DataFrame(
-    [
-        {"Kode": "KPI 1", "Perspektif BSC": "Keuangan", "Indikator": "Total Omzet & Laba Kotor", "Target": "Omzet ≥ Rp 30 Jt & Laba ≥ Rp 9 Jt", "Realisasi": f"Omzet {fmt_rp(total_omzet)} | Laba {fmt_rp(total_laba)}", "Status": status_kpi1},
-        {"Kode": "KPI 2", "Perspektif BSC": "Keuangan", "Indikator": "Margin Laba Bersih (%)", "Target": "≥ 30,00%", "Realisasi": f"{margin_laba:.2f}%".replace(".", ","), "Status": status_kpi2},
-        {"Kode": "KPI 3", "Perspektif BSC": "Proses Internal", "Indikator": "Kesiapan Stok Top 10 Produk", "Target": "0 Produk Top 10 Stok Menipis", "Realisasi": f"{len(top10_menipis)} Produk Top 10 Stok Menipis", "Status": status_kpi3},
-        {"Kode": "KPI 4", "Perspektif BSC": "Proses Internal", "Indikator": "Rasio Penjualan Batch Expired", "Target": "0,00% (Zero Expired Sales)", "Realisasi": f"{realisasi_expired_pct:.2f}% ({fmt_rp(realisasi_expired_rp)})".replace(".", ",", 1), "Status": status_kpi4},
-        {"Kode": "KPI 5", "Perspektif BSC": "Keuangan (Prediktif)", "Indikator": "Proyeksi Pendapatan Mingguan", "Target": "≥ Rp 2.500.000 / minggu", "Realisasi": f"W+1: {fmt_rp(df_pred['Prediksi_Pendapatan'].iloc[0])} | W+2: {fmt_rp(df_pred['Prediksi_Pendapatan'].iloc[1])}", "Status": status_kpi5},
-    ]
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
-with st.container(border=True):
-    h_left, h_right = st.columns([3.5, 1])
-    with h_left:
-        st.markdown(
-            """
-            <div class="chart-card-header">
-                <div class="chart-title">Tabel Rekapitulasi Evaluasi 5 KPI Balanced Scorecard</div>
-                <div class="chart-desc">Ringkasan capaian aktual terhadap target strategis untuk pelaporan eksekutif</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with h_right:
-        st.download_button(
-            label="Unduh Rekap KPI (.csv)",
-            data=ringkasan_kpi.to_csv(index=False).encode("utf-8"),
-            file_name="rekapitulasi_5_kpi_apotek.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
-
+with card_box("rekap"):
+    st.markdown(
+        """
+        <div class="card-head">
+            <div class="card-title">Rekapitulasi Evaluasi 5 KPI Balanced Scorecard</div>
+            <div class="card-sub">Perbandingan target strategis dan realisasi aktual periode terfilter</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     kpi_rows_html = ""
     for _, row in ringkasan_kpi.iterrows():
         kpi_rows_html += (
             f"<tr>"
             f"<td><strong>{row['Kode']}</strong></td>"
-            f"<td>{row['Perspektif BSC']}</td>"
+            f"<td>{row['Perspektif']}</td>"
             f"<td>{row['Indikator']}</td>"
             f"<td>{row['Target']}</td>"
-            f"<td class='font-mono'>{row['Realisasi']}</td>"
-            f"<td class='text-right'>{status_pill(row['Status'])}</td>"
+            f"<td class='t-num'>{row['Realisasi']}</td>"
+            f"<td class='t-right'>{status_dot(row['Status'])}</td>"
             f"</tr>"
         )
     st.markdown(
         f"""
-        <table class="bi-table">
+        <table class="clean-table">
             <thead>
                 <tr>
                     <th>Kode</th>
-                    <th>Perspektif BSC</th>
+                    <th>Perspektif</th>
                     <th>Indikator Kinerja</th>
                     <th>Target</th>
                     <th>Realisasi</th>
-                    <th class="text-right">Status</th>
+                    <th class="t-right">Status</th>
                 </tr>
             </thead>
             <tbody>{kpi_rows_html}</tbody>
