@@ -73,7 +73,12 @@ render_html(
             padding: 1.15rem 1.3rem !important;
             box-sizing: border-box !important;
             max-width: 100% !important;
-            overflow: hidden !important;
+            width: 100% !important;
+            overflow: visible !important;
+        }
+        [data-testid="stVerticalBlock"] {
+            max-width: 100% !important;
+            box-sizing: border-box !important;
         }
 
         /* Cegah grafik terpotong di bawah / kanan / kiri */
@@ -410,12 +415,14 @@ render_html(
         .note {
             border-radius: 8px;
             padding: 0.65rem 0.85rem;
-            font-size: 0.79rem;
+            font-size: 0.78rem;
             line-height: 1.5;
             margin-top: 0.75rem;
             box-sizing: border-box !important;
             max-width: 100% !important;
-            width: 100% !important;
+            width: auto !important;
+            overflow-wrap: break-word !important;
+            word-break: break-word !important;
         }
         .note-warn {
             background-color: #FFFBEB;
@@ -1244,10 +1251,10 @@ with p_left:
             xaxis=dict(showgrid=False, title=None, tickformat="%d %b", nticks=7),
             yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, **rupiah_axis(max_y5, pad=1.18)),
         )
-        _x_min = weekly_all["minggu_mulai"].min() - pd.Timedelta(days=4)
-        _x_max = max(weekly_all["minggu_mulai"].max(), df_pred["Awal_Minggu"].max()) + pd.Timedelta(days=6)
-        fig5.update_xaxes(range=[_x_min, _x_max])
-        show_chart(fig5, height=375, top_margin=58, bottom_margin=50, left_margin=24, right_margin=38)
+        _x_min = weekly_all["minggu_mulai"].min() - pd.Timedelta(days=5)
+        _x_max = max(weekly_all["minggu_mulai"].max(), df_pred["Awal_Minggu"].max()) + pd.Timedelta(days=14)
+        fig5.update_xaxes(range=[_x_min, _x_max], tickformat="%d %b", dtick=14 * 86400000)
+        show_chart(fig5, height=370, top_margin=56, bottom_margin=52, left_margin=24, right_margin=44)
         render_html(
             '<div class="chart-note"><strong>Garis hijau</strong> = aktual minggu penuh (≥ 5 hari aktif) · <strong>Biru putus-putus</strong> = proyeksi model · <strong>Lingkaran kosong</strong> = minggu parsial.</div>'
         )
