@@ -1,0 +1,14 @@
+# Letakkan di: <folder-repo>/.streamlit/config.toml
+# Memaksa tema TERANG agar tampilan dashboard sama di semua browser/perangkat
+# (tanpa ini, browser mode gelap membuat teks grafik jadi nyaris tak terlihat).
+[theme]
+base = "light"
+primaryColor = "#0F766E"
+backgroundColor = "#F1F5F9"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0F172A"
+font = "sans serif"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = false
