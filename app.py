@@ -54,7 +54,14 @@ _STRETCH_BTN = (
 
 
 def show_chart(fig):
-    st.plotly_chart(fig, config=PLOTLY_CFG, **_STRETCH)
+    """Plotly dengan warna teks eksplisit, tidak mengikuti tema gelap/terang browser."""
+    fig.update_layout(template="plotly_white", legend_font=dict(color="#334155", size=12))
+    fig.update_xaxes(tickfont=dict(color="#475569", size=11), linecolor="#CBD5E1", zeroline=False)
+    fig.update_yaxes(tickfont=dict(color="#475569", size=11), zeroline=False)
+    try:
+        st.plotly_chart(fig, theme=None, config=PLOTLY_CFG, **_STRETCH)
+    except TypeError:
+        st.plotly_chart(fig, config=PLOTLY_CFG, **_STRETCH)
 
 
 def download_btn(label, data, file_name, key):
@@ -509,6 +516,81 @@ render_html(
             [data-testid="stColumn"], [data-testid="column"] { min-width: 100% !important; }
             .kpi-card { min-height: 0; }
         }
+
+        /* ---- Perbaikan v3: tema terang paksa, kartu, grid, tabel ---- */
+        :root, .stApp { color-scheme: light; }
+        [class*="st-key-card-"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid #E2E8F0 !important;
+            border-radius: 12px !important;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+            padding: 1.15rem 1.3rem !important;
+            overflow: visible !important;
+        }
+        [class*="st-key-card-pred"] { min-height: 575px; }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 1rem;
+            align-items: stretch;
+            margin-bottom: 0.5rem;
+        }
+        .kpi-card { justify-content: flex-start; height: auto; }
+        .kpi-card .kpi-code { color: #0F172A; font-weight: 700; letter-spacing: 0.04em; }
+        .kpi-persp { font-size: 0.72rem; color: #64748B; margin-top: 1px; }
+        .kpi-card .kpi-meta-row { align-items: flex-start; margin-bottom: 0.7rem; }
+        .kpi-card .kpi-sub { margin-bottom: 0.8rem; }
+        .kpi-card .kpi-footer { margin-top: auto; }
+
+        .rec-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1rem;
+            align-items: stretch;
+        }
+        .rec-card { height: auto; }
+        .rec-body li { font-size: 0.84rem; line-height: 1.55; margin-bottom: 0.35rem; }
+        .rec-body code {
+            background: #F1F5F9; color: #0F172A; border-radius: 4px;
+            padding: 1px 5px; font-size: 0.78rem;
+        }
+
+        div[data-testid="stMarkdownContainer"] table.bi-table th,
+        div[data-testid="stMarkdownContainer"] table.bi-table td,
+        .bi-table th, .bi-table td {
+            border: 0 !important;
+            border-bottom: 1px solid #F1F5F9 !important;
+        }
+        .bi-table thead th {
+            border-top: 1px solid #E2E8F0 !important;
+            border-bottom: 1px solid #E2E8F0 !important;
+        }
+        .bi-table { border: 0 !important; }
+
+        .chart-note {
+            font-size: 0.78rem; color: #475569; line-height: 1.5;
+            margin-top: 0.35rem; padding-top: 0.55rem; border-top: 1px dashed #E2E8F0;
+        }
+        .note {
+            border-radius: 9px; padding: 0.65rem 0.85rem; font-size: 0.8rem;
+            line-height: 1.5; margin-top: 0.8rem;
+        }
+        .note-warn { background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }
+        .note-info { background: #F0F9FF; border: 1px solid #BAE6FD; color: #075985; }
+        .legend-strip {
+            font-size: 0.78rem; color: #64748B; margin: -0.35rem 0 1rem 0;
+        }
+        .legend-strip b { color: #334155; }
+
+        @media (max-width: 1100px) {
+            .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .rec-grid { grid-template-columns: 1fr; }
+            [class*="st-key-card-pred"] { min-height: 0; }
+        }
+        @media (max-width: 640px) {
+            .kpi-grid { grid-template-columns: 1fr; }
+        }
     </style>
     """,
     unsafe_allow_html=True,
@@ -532,10 +614,51 @@ def fmt_rp_short(val: float) -> str:
     return fmt_rp(val)
 
 
-def status_pill(status: str) -> str:
+def status_pill(status: str, short: bool = False) -> str:
     if status == "TERCAPAI":
         return '<span class="pill-ok">✓ Tercapai</span>'
-    return '<span class="pill-no">✕ Belum Tercapai</span>'
+    return f'<span class="pill-no">✕ {"Belum" if short else "Belum Tercapai"}</span>'
+
+
+def fmt_dec(v: float, d: int = 2) -> str:
+    """Angka desimal gaya Indonesia (koma)."""
+    return f"{v:.{d}f}".replace(".", ",")
+
+
+def fmt_pct(v: float, d: int = 2) -> str:
+    return f"{fmt_dec(v, d)}%"
+
+
+def card(name: str):
+    """Kartu putih bergaya konsisten. Memakai key agar CSS tidak bergantung struktur internal Streamlit."""
+    try:
+        return st.container(key=f"card-{name}")
+    except TypeError:  # Streamlit versi lama
+        return st.container(border = True)
+
+
+def chart_note(text: str):
+    render_html(f'<div class="chart-note">{text}</div>')
+
+
+def rupiah_axis(max_val: float, n_ticks: int = 5) -> dict:
+    """Sumbu Rupiah ringkas: Rp 2,5 Jt / Rp 500 Rb (bukan 'M' ala SI yang ambigu)."""
+    if not max_val or max_val <= 0:
+        return {}
+    raw = max_val / n_ticks
+    mag = 10 ** np.floor(np.log10(raw))
+    step = next((m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw), raw)
+    top = int(np.ceil(max_val / step))
+    vals = [i * step for i in range(top + 1)]
+
+    def lab(v):
+        if v == 0:
+            return "Rp 0"
+        if step >= 1_000_000:
+            return "Rp " + f"{v / 1e6:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " Jt"
+        return "Rp " + f"{v / 1e3:.0f}" + " Rb"
+
+    return dict(tickmode="array", tickvals=vals, ticktext=[lab(v) for v in vals], tickprefix="", range=[0, vals[-1]])
 
 
 @st.cache_data
@@ -575,7 +698,7 @@ except Exception as e:
 bulan_list = sorted(df_raw["bulan"].unique())
 status_batch_list = sorted(df_raw["status_expired"].dropna().unique())
 
-with st.container(border=True):
+with card("filter"):
     f1, f2, f3 = st.columns([2.2, 2.0, 1.8], gap="medium")
     with f1:
         render_html('<div class="filter-label">Filter Periode Bulan</div>', unsafe_allow_html=True)
@@ -805,6 +928,10 @@ render_html(
         <a href="#bagian-2" target="_self">🤖 Prediksi Mingguan</a>
         <a href="#bagian-3" target="_self">✅ Rekomendasi &amp; Rekap</a>
     </div>
+    <div class="legend-strip">
+        <b>Cara membaca:</b> ✓ Tercapai = memenuhi target · ✕ Belum = belum memenuhi target ·
+        * = data bulan belum penuh · arahkan kursor ke ⓘ untuk definisi KPI
+    </div>
     <div id="kpi-ringkasan"></div>
     """
 )
@@ -812,90 +939,49 @@ render_html(
 # ==============================================================================
 # 7. BARIS 5 KARTU KPI (SIMETRIS & RAPI)
 # ==============================================================================
-k1, k2, k3, k4, k5 = st.columns(5, gap="medium")
-
 kpi3_sub = (
     f"{top10_menipis.iloc[0]['nama_produk']} (sisa {int(top10_menipis.iloc[0]['stok_akhir'])} unit)"
     if not top10_menipis.empty
     else "Seluruh Top 10 stok aman"
 )
 
-cards_data = [
-    (
-        k1,
-        "KPI 1 · Keuangan",
-        "Total Omzet & Laba",
-        fmt_rp_short(total_omzet),
-        f"Laba Kotor: {fmt_rp_short(total_laba)}",
-        "Target: Omzet ≥ Rp 30 Jt & Laba ≥ Rp 9 Jt",
-        status_kpi1,
-    ),
-    (
-        k2,
-        "KPI 2 · Keuangan",
-        "Margin Laba Bersih",
-        f"{margin_laba:.2f}%".replace(".", ","),
-        f"{margin_laba - target_margin:+.2f}% dari ambang target".replace(".", ","),
-        "Target: ≥ 30,00%",
-        status_kpi2,
-    ),
-    (
-        k3,
-        "KPI 3 · Proses Internal",
-        "Stok Top 10 Produk",
-        f"{len(top10_menipis)} Produk",
-        kpi3_sub,
-        "Target: 0 Produk Stok Menipis",
-        status_kpi3,
-    ),
-    (
-        k4,
-        "KPI 4 · Proses Internal",
-        "Rasio Batch Expired",
-        f"{realisasi_expired_pct:.2f}%".replace(".", ","),
-        f"Nilai omzet: {fmt_rp(realisasi_expired_rp)}",
-        "Target: 0,00% (Zero Expired Sales)",
-        status_kpi4,
-    ),
-    (
-        k5,
-        "KPI 5 · Prediktif AI",
-        "Proyeksi Minggu +1",
-        fmt_rp_short(df_pred["Prediksi_Pendapatan"].iloc[0]),
-        f"Minggu +2: {fmt_rp_short(df_pred['Prediksi_Pendapatan'].iloc[1])}",
-        "Target: ≥ Rp 2,50 Jt / minggu",
-        status_kpi5,
-    ),
-]
-
 KPI_HELP = {
-    "KPI 1 · Keuangan": "Total penjualan (omzet) dan laba kotor pada periode & filter terpilih.",
-    "KPI 2 · Keuangan": "Laba kotor dibagi omzet, dalam persen. Semakin tinggi semakin sehat.",
-    "KPI 3 · Proses Internal": "Jumlah produk Top 10 penyumbang laba yang stoknya sudah menipis.",
-    "KPI 4 · Proses Internal": "Porsi omzet dari batch kedaluwarsa. Idealnya 0%.",
-    "KPI 5 · Prediktif AI": "Prediksi pendapatan minggu depan memakai Random Forest.",
+    "KPI 1": "Total penjualan (omzet) dan laba kotor pada periode dan filter terpilih.",
+    "KPI 2": "Laba kotor dibagi omzet, dalam persen. Selisih ditulis dalam poin persentase.",
+    "KPI 3": "Jumlah produk dari Top 10 penyumbang laba yang stoknya sudah menipis. Idealnya 0.",
+    "KPI 4": "Porsi omzet yang berasal dari batch kedaluwarsa. Idealnya 0%.",
+    "KPI 5": "Prediksi pendapatan minggu depan (Random Forest). Bersifat indikatif.",
 }
 
-for col, code, name, val, sub, target_txt, stat in cards_data:
+cards_data = [
+    ("KPI 1", "Keuangan", "Total Omzet &amp; Laba", fmt_rp_short(total_omzet),
+     f"Laba kotor: {fmt_rp_short(total_laba)}", "Target: Omzet ≥ Rp 30 Jt · Laba ≥ Rp 9 Jt", status_kpi1),
+    ("KPI 2", "Keuangan", "Margin Laba Bersih", fmt_pct(margin_laba),
+     f"{fmt_dec(margin_laba - target_margin, 2).replace('-', '−') if margin_laba < target_margin else '+' + fmt_dec(margin_laba - target_margin, 2)} poin dari target",
+     "Target: ≥ 30,00%", status_kpi2),
+    ("KPI 3", "Proses Internal", "Stok Menipis (Top 10 Produk)", f"{len(top10_menipis)} Produk",
+     kpi3_sub, "Target: 0 produk stok menipis", status_kpi3),
+    ("KPI 4", "Proses Internal", "Omzet dari Batch Expired", fmt_pct(realisasi_expired_pct),
+     f"Nilai omzet: {fmt_rp(realisasi_expired_rp)}", "Target: 0,00% (Zero Expired Sales)", status_kpi4),
+    ("KPI 5", "Prediktif AI", "Proyeksi Minggu +1", fmt_rp_short(df_pred["Prediksi_Pendapatan"].iloc[0]),
+     f"Minggu +2: {fmt_rp_short(df_pred['Prediksi_Pendapatan'].iloc[1])} · indikatif",
+     "Target: ≥ Rp 2,50 Jt / minggu", status_kpi5),
+]
+
+kpi_cards_html = ""
+for code, persp, name, val, sub, target_txt, stat in cards_data:
     top_cls = "kpi-top-ok" if stat == "TERCAPAI" else "kpi-top-no"
-    with col:
-        render_html(
-            f"""
-            <div class="kpi-card {top_cls}">
-                <div>
-                    <div class="kpi-meta-row">
-                        <span class="kpi-code">{code}</span>
-                        {status_pill(stat)}
-                    </div>
-                    <div class="kpi-name" title="{KPI_HELP[code]}">{name}<span class="kpi-info">ⓘ</span></div>
-                    <div class="kpi-value">{val}</div>
-                    <div class="kpi-sub">{sub}</div>
-                </div>
-                <div class="kpi-footer">{target_txt}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    kpi_cards_html += (
+        f'<div class="kpi-card {top_cls}">'
+        f'<div class="kpi-meta-row"><div><div class="kpi-code">{code}</div>'
+        f'<div class="kpi-persp">{persp}</div></div>{status_pill(stat, short=True)}</div>'
+        f'<div class="kpi-name" title="{KPI_HELP[code]}">{name}<span class="kpi-info">ⓘ</span></div>'
+        f'<div class="kpi-value">{val}</div>'
+        f'<div class="kpi-sub">{sub}</div>'
+        f'<div class="kpi-footer">{target_txt}</div>'
+        f"</div>"
+    )
+render_html(f'<div class="kpi-grid">{kpi_cards_html}</div>')
 
 
 # ==============================================================================
@@ -919,13 +1005,34 @@ BASE_LAYOUT = dict(
     hoverlabel=dict(bgcolor="#0F172A", font_color="#FFFFFF", font_size=12),
 )
 
+BULAN_ID = {1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Mei", 6: "Jun",
+            7: "Jul", 8: "Agu", 9: "Sep", 10: "Okt", 11: "Nov", 12: "Des"}
+_last_day_by_month = df_raw.groupby("bulan")["tanggal"].max()
+
+
+def month_is_partial(b: str) -> bool:
+    """True bila data bulan tsb belum sampai akhir bulan (data parsial)."""
+    return _last_day_by_month[b].date() < pd.Period(b).end_time.date()
+
+
+def label_bulan(b: str) -> str:
+    y, m = b.split("-")
+    return f"{BULAN_ID[int(m)]} {y}" + ("*" if month_is_partial(b) else "")
+
+
 monthly_kpi = df.groupby("bulan")[["total_penjualan", "laba"]].sum().reset_index()
 monthly_kpi["margin_pct"] = (monthly_kpi["laba"] / monthly_kpi["total_penjualan"]) * 100
+monthly_kpi["bulan_label"] = monthly_kpi["bulan"].apply(label_bulan)
+partial_notes = [
+    f"<strong>{label_bulan(b).rstrip('*')}</strong> baru berisi data sampai {_last_day_by_month[b].strftime('%d %b %Y')}"
+    for b in monthly_kpi["bulan"] if month_is_partial(b)
+]
+partial_txt = (" <strong>*</strong> " + "; ".join(partial_notes) + " (belum satu bulan penuh, tidak setara dengan bulan lain).") if partial_notes else ""
 
 r1_c1, r1_c2 = st.columns(2, gap="medium")
 
 with r1_c1:
-    with st.container(border=True):
+    with card("row1-left"):
         render_html(
             """
             <div class="chart-card-header">
@@ -938,7 +1045,7 @@ with r1_c1:
         fig1 = go.Figure()
         fig1.add_trace(
             go.Bar(
-                x=monthly_kpi["bulan"],
+                x=monthly_kpi["bulan_label"],
                 y=monthly_kpi["total_penjualan"],
                 name="Total Omzet",
                 marker_color="#0F766E",
@@ -947,7 +1054,7 @@ with r1_c1:
         )
         fig1.add_trace(
             go.Bar(
-                x=monthly_kpi["bulan"],
+                x=monthly_kpi["bulan_label"],
                 y=monthly_kpi["laba"],
                 name="Laba Kotor",
                 marker_color="#38BDF8",
@@ -965,10 +1072,17 @@ with r1_c1:
             xaxis=dict(showgrid=False, title=None),
             yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
         )
+        fig1.update_xaxes(type="category")
+        fig1.update_yaxes(**rupiah_axis(float(monthly_kpi[["total_penjualan", "laba"]].max().max())))
         show_chart(fig1)
+        best_m = monthly_kpi.loc[monthly_kpi["total_penjualan"].idxmax()]
+        chart_note(
+            f"Omzet tertinggi: <strong>{best_m['bulan_label'].rstrip('*')}</strong> ({fmt_rp_short(best_m['total_penjualan'])}). "
+            f"Laba kotor = omzet dikurangi harga pokok.{partial_txt}"
+        )
 
 with r1_c2:
-    with st.container(border=True):
+    with card("row1-right"):
         render_html(
             """
             <div class="chart-card-header">
@@ -981,11 +1095,12 @@ with r1_c2:
         fig2 = go.Figure()
         fig2.add_trace(
             go.Scatter(
-                x=monthly_kpi["bulan"],
+                x=monthly_kpi["bulan_label"],
                 y=monthly_kpi["margin_pct"],
                 mode="lines+markers+text",
                 name="Margin Laba",
-                text=[f"{v:.1f}%" for v in monthly_kpi["margin_pct"]],
+                text=[fmt_pct(v, 1) for v in monthly_kpi["margin_pct"]],
+                cliponaxis=False,
                 textposition="top center",
                 textfont=dict(size=11, color="#0F172A"),
                 line=dict(color="#2563EB", width=3),
@@ -1013,13 +1128,19 @@ with r1_c2:
             xaxis=dict(showgrid=False, title=None),
             yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, ticksuffix="%", range=[0, y_top]),
         )
+        fig2.update_xaxes(type="category")
         show_chart(fig2)
+        n_ok = int((monthly_kpi["margin_pct"] >= target_margin).sum())
+        chart_note(
+            f"<strong>{n_ok} dari {len(monthly_kpi)} bulan</strong> memenuhi target margin ≥ {fmt_pct(target_margin)}. "
+            f"Garis putus-putus merah = batas target.{partial_txt}"
+        )
 
 render_html("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
 r2_c1, r2_c2 = st.columns([1.45, 1], gap="medium")
 
 with r2_c1:
-    with st.container(border=True):
+    with card("row2-left"):
         render_html(
             """
             <div class="chart-card-header">
@@ -1053,10 +1174,19 @@ with r2_c1:
             xaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
             yaxis=dict(showgrid=False, title=None),
         )
+        fig3.update_xaxes(**rupiah_axis(float(top10_plot["total_laba"].max())))
         show_chart(fig3)
+        if top10_menipis.empty:
+            chart_note("Seluruh Top 10 produk laba tertinggi berstatus <strong>Aman</strong>.")
+        else:
+            nama_risiko = ", ".join(top10_menipis["nama_produk"].head(3))
+            chart_note(
+                f"<strong>{len(top10_menipis)} dari 10</strong> produk laba tertinggi berstatus <strong>Stok Menipis</strong> "
+                f"(merah): {nama_risiko}. Segera lakukan restock."
+            )
 
 with r2_c2:
-    with st.container(border=True):
+    with card("row2-right"):
         render_html(
             """
             <div class="chart-card-header">
@@ -1077,6 +1207,7 @@ with r2_c2:
         fig4.update_traces(
             textposition="outside",
             textinfo="percent",
+            textfont=dict(color="#334155", size=12),
             hovertemplate="<b>%{label}</b><br>Omzet: Rp %{value:,.0f}<br>Proporsi: %{percent}<extra></extra>",
         )
         fig4.update_layout(
@@ -1095,6 +1226,10 @@ with r2_c2:
             ],
         )
         show_chart(fig4)
+        chart_note(
+            f"Omzet dari batch <strong>Expired</strong>: <strong>{fmt_pct(realisasi_expired_pct)}</strong> "
+            f"({fmt_rp(realisasi_expired_rp)}). Target: 0%."
+        )
 
 
 # ==============================================================================
@@ -1113,7 +1248,7 @@ render_html(
 p_left, p_right = st.columns([1.45, 1], gap="medium")
 
 with p_left:
-    with st.container(border=True):
+    with card("pred-left"):
         render_html(
             """
             <div class="chart-card-header">
@@ -1146,27 +1281,44 @@ with p_left:
                 hovertemplate="<b>%{x|%d %b %Y}</b><br>Proyeksi: Rp %{y:,.0f}<extra></extra>",
             )
         )
+        fig5.add_vrect(
+            x0=weekly_full["minggu_mulai"].iloc[-1],
+            x1=df_pred["Awal_Minggu"].iloc[-1],
+            fillcolor="rgba(37, 99, 235, 0.07)",
+            line_width=0,
+            layer="below",
+        )
+        fig5.add_annotation(
+            x=weekly_full["minggu_mulai"].iloc[-1], y=1, yref="paper", text="Area proyeksi",
+            showarrow=False, xanchor="left", yanchor="top", font=dict(color="#2563EB", size=11),
+        )
         fig5.add_hline(
             y=target_mingguan,
             line_dash="dot",
             line_color="#059669",
             line_width=1.6,
             annotation_text="Target Rp 2,5 Jt/minggu",
-            annotation_position="bottom right",
+            annotation_position="top left",
             annotation_font_color="#059669",
         )
         fig5.update_layout(
             **BASE_LAYOUT,
-            height=355,
+            height=395,
             margin=dict(l=10, r=15, t=35, b=10),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
             xaxis=dict(showgrid=False, title=None),
             yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
         )
+        fig5.update_xaxes(tickformat="%d %b", nticks=8)
+        fig5.update_yaxes(**rupiah_axis(float(max(weekly_full["total_pendapatan"].max(), df_pred["Prediksi_Pendapatan"].max(), target_mingguan))))
         show_chart(fig5)
+        chart_note(
+            "Garis hijau = data aktual per minggu penuh. Garis putus-putus biru dan area biru = <strong>proyeksi</strong>, "
+            "bukan data aktual. Garis titik-titik hijau = target Rp 2,5 Jt/minggu."
+        )
 
 with p_right:
-    with st.container(border=True):
+    with card("pred-right"):
         render_html(
             """
             <div class="chart-card-header">
@@ -1192,14 +1344,32 @@ with p_right:
                 <tbody>{pred_rows_html}</tbody>
             </table></div>
             <div class="eval-grid" style="margin-top:0.9rem;">
-                <div class="eval-box"><div class="eval-label">MAE (Mean Abs Error)</div><div class="eval-val">{fmt_rp(mae)}</div></div>
-                <div class="eval-box"><div class="eval-label">RMSE</div><div class="eval-val">{fmt_rp(rmse)}</div></div>
-                <div class="eval-box"><div class="eval-label">MAPE</div><div class="eval-val">{mape:.2f}%</div></div>
-                <div class="eval-box"><div class="eval-label">R² Score</div><div class="eval-val">{r2:.4f}</div></div>
+                <div class="eval-box"><div class="eval-label" title="Rata-rata selisih absolut prediksi vs aktual. Makin kecil makin baik.">MAE · rata-rata selisih</div><div class="eval-val">{fmt_rp(mae)}</div></div>
+                <div class="eval-box"><div class="eval-label" title="Seperti MAE, tetapi memberi bobot lebih pada selisih besar. Makin kecil makin baik.">RMSE · selisih besar</div><div class="eval-val">{fmt_rp(rmse)}</div></div>
+                <div class="eval-box"><div class="eval-label" title="Rata-rata persentase kesalahan prediksi. Makin kecil makin baik.">MAPE · % kesalahan</div><div class="eval-val">{fmt_pct(mape)}</div></div>
+                <div class="eval-box"><div class="eval-label" title="Kecocokan model. 1 = sempurna, 0 = setara rata-rata, negatif = lebih buruk dari rata-rata.">R² · kecocokan</div><div class="eval-val">{fmt_dec(r2, 4)}</div></div>
             </div>
             """,
             unsafe_allow_html=True,
         )
+
+        _n_minggu = len(weekly_full)
+        if r2 < 0:
+            render_html(
+                f"""
+                <div class="note note-warn"><strong>Perlu diperhatikan:</strong> R² bernilai negatif, artinya model
+                belum lebih akurat daripada sekadar memakai rata-rata historis. Model dilatih dari hanya
+                {_n_minggu} minggu data, sehingga status KPI 5 dipakai sebagai <strong>indikasi awal</strong>,
+                bukan jaminan.</div>
+                """
+            )
+        else:
+            render_html(
+                f"""
+                <div class="note note-info"><strong>Cara membaca:</strong> makin kecil MAE, RMSE, dan MAPE serta makin
+                dekat R² ke 1, makin akurat model. Dilatih dari {_n_minggu} minggu data historis.</div>
+                """
+            )
 
 
 # ==============================================================================
@@ -1224,65 +1394,70 @@ if not top10_menipis.empty:
 else:
     rec1_item = "Seluruh Top 10 produk penyumbang laba pada filter aktif saat ini berada pada status stok <strong>Aman</strong>."
 
-rec1, rec2, rec3 = st.columns(3, gap="medium")
-with rec1:
-    render_html(
-        f"""
+tag1_cls, tag1_txt = (
+    ("rec-tag-high", "Prioritas Tinggi · KPI 3") if not top10_menipis.empty else ("rec-tag-opt", "Terkendali · KPI 3")
+)
+tag2_cls, tag2_txt = (
+    ("rec-tag-med", "Audit Operasional · KPI 4") if realisasi_expired_pct > 0 else ("rec-tag-opt", "Terkendali · KPI 4")
+)
+rec2_item = (
+    f"Tercatat <strong>{fmt_pct(realisasi_expired_pct)} omzet ({fmt_rp(realisasi_expired_rp)})</strong> berasal dari batch berstatus <i>Expired</i>."
+    if realisasi_expired_pct > 0
+    else "Tidak ada penjualan dari batch <i>Expired</i> pada filter aktif. Pertahankan disiplin FEFO."
+)
+margin_ok = margin_laba >= target_margin
+tag3_cls, tag3_txt = (
+    ("rec-tag-opt", "Pertumbuhan · KPI 1, 2 & 5") if margin_ok else ("rec-tag-med", "Perbaikan Margin · KPI 2")
+)
+rec3_item = (
+    f"Margin laba <strong>{fmt_pct(margin_laba)}</strong> {'di atas' if margin_ok else 'di bawah'} target {fmt_pct(target_margin)}, "
+    f"dengan proyeksi pendapatan <strong>{fmt_rp_short(df_pred['Prediksi_Pendapatan'].min())} – {fmt_rp_short(df_pred['Prediksi_Pendapatan'].max())}/minggu</strong> (indikatif)."
+)
+
+render_html(
+    f"""
+    <div class="rec-grid">
         <div class="rec-card">
-            <span class="rec-tag rec-tag-high">Prioritas Tinggi · KPI 3</span>
+            <span class="rec-tag {tag1_cls}">{tag1_txt}</span>
             <div class="rec-title">Restock Prioritas Produk Laba Tertinggi</div>
             <ul class="rec-body">
                 <li>{rec1_item}</li>
                 <li>Aktifkan notifikasi otomatis (<i>reorder point alert</i>) saat <code>stok_akhir &le; stok_minimum</code> untuk mencegah <i>lost sales</i>.</li>
             </ul>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-with rec2:
-    render_html(
-        f"""
         <div class="rec-card">
-            <span class="rec-tag rec-tag-med">Audit Operasional · KPI 4</span>
+            <span class="rec-tag {tag2_cls}">{tag2_txt}</span>
             <div class="rec-title">Eliminasi Penjualan Batch Expired (FEFO)</div>
             <ul class="rec-body">
-                <li>Tercatat <strong>{realisasi_expired_pct:.2f}% omzet ({fmt_rp(realisasi_expired_rp)})</strong> berasal dari batch berstatus <i>Expired</i>.</li>
+                <li>{rec2_item}</li>
                 <li>Terapkan rotasi <strong>FEFO (First Expired, First Out)</strong> dengan peringatan dini 90 hari sebelum kedaluwarsa serta blokir transaksi POS otomatis.</li>
             </ul>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-with rec3:
-    render_html(
-        f"""
         <div class="rec-card">
-            <span class="rec-tag rec-tag-opt">Pertumbuhan · KPI 1, 2 & 5</span>
-            <div class="rec-title">Optimalisasi Kas & Pengadaan Mingguan</div>
+            <span class="rec-tag {tag3_cls}">{tag3_txt}</span>
+            <div class="rec-title">Optimalisasi Kas &amp; Pengadaan Mingguan</div>
             <ul class="rec-body">
-                <li>Margin laba tercatat sehat di <strong>{margin_laba:.2f}%</strong> dengan proyeksi pendapatan <strong>{fmt_rp_short(df_pred['Prediksi_Pendapatan'].min())} – {fmt_rp_short(df_pred['Prediksi_Pendapatan'].max())}/minggu</strong>.</li>
+                <li>{rec3_item}</li>
                 <li>Alokasikan anggaran pengadaan mingguan secara proporsional pada produk <i>fast-moving</i> bermargin tinggi.</li>
             </ul>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    </div>
+    """
+)
 
 render_html("<div style='height: 0.9rem;'></div>", unsafe_allow_html=True)
 
 ringkasan_kpi = pd.DataFrame(
     [
         {"Kode": "KPI 1", "Perspektif BSC": "Keuangan", "Indikator": "Total Omzet & Laba Kotor", "Target": "Omzet ≥ Rp 30 Jt & Laba ≥ Rp 9 Jt", "Realisasi": f"Omzet {fmt_rp(total_omzet)} | Laba {fmt_rp(total_laba)}", "Status": status_kpi1},
-        {"Kode": "KPI 2", "Perspektif BSC": "Keuangan", "Indikator": "Margin Laba Bersih (%)", "Target": "≥ 30,00%", "Realisasi": f"{margin_laba:.2f}%".replace(".", ","), "Status": status_kpi2},
+        {"Kode": "KPI 2", "Perspektif BSC": "Keuangan", "Indikator": "Margin Laba Bersih (%)", "Target": "≥ 30,00%", "Realisasi": fmt_pct(margin_laba), "Status": status_kpi2},
         {"Kode": "KPI 3", "Perspektif BSC": "Proses Internal", "Indikator": "Kesiapan Stok Top 10 Produk", "Target": "0 Produk Top 10 Stok Menipis", "Realisasi": f"{len(top10_menipis)} Produk Top 10 Stok Menipis", "Status": status_kpi3},
-        {"Kode": "KPI 4", "Perspektif BSC": "Proses Internal", "Indikator": "Rasio Penjualan Batch Expired", "Target": "0,00% (Zero Expired Sales)", "Realisasi": f"{realisasi_expired_pct:.2f}% ({fmt_rp(realisasi_expired_rp)})".replace(".", ",", 1), "Status": status_kpi4},
+        {"Kode": "KPI 4", "Perspektif BSC": "Proses Internal", "Indikator": "Rasio Penjualan Batch Expired", "Target": "0,00% (Zero Expired Sales)", "Realisasi": f"{fmt_pct(realisasi_expired_pct)} ({fmt_rp(realisasi_expired_rp)})", "Status": status_kpi4},
         {"Kode": "KPI 5", "Perspektif BSC": "Keuangan (Prediktif)", "Indikator": "Proyeksi Pendapatan Mingguan", "Target": "≥ Rp 2.500.000 / minggu", "Realisasi": f"W+1: {fmt_rp(df_pred['Prediksi_Pendapatan'].iloc[0])} | W+2: {fmt_rp(df_pred['Prediksi_Pendapatan'].iloc[1])}", "Status": status_kpi5},
     ]
 )
 
-with st.container(border=True):
+with card("rekap"):
     h_left, h_right, h_right2 = st.columns([3, 1, 1])
     with h_left:
         render_html(
