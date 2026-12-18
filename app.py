@@ -38,7 +38,6 @@ render_html(
             color-scheme: light !important;
         }
 
-        /* Sembunyikan sidebar & toolbar bawaan Streamlit */
         [data-testid="stSidebar"],
         [data-testid="collapsedControl"],
         [data-testid="stSidebarCollapsedControl"],
@@ -66,7 +65,6 @@ render_html(
             margin: 0 auto !important;
         }
 
-        /* Kartu kontainer putih bersih dengan garis batas halus */
         [data-testid="stVerticalBlockBorderWrapper"] {
             background-color: #FFFFFF !important;
             border: 1px solid #E5E7EB !important;
@@ -75,7 +73,15 @@ render_html(
             padding: 1.15rem 1.3rem !important;
         }
 
-        /* Header halaman di atas kanvas */
+        /* Cegah grafik terpotong di bawah / kanan / kiri */
+        [data-testid="stPlotlyChart"],
+        .stPlotlyChart,
+        .js-plotly-plot,
+        .plot-container,
+        .svg-container {
+            overflow: visible !important;
+        }
+
         .page-header {
             display: flex;
             justify-content: space-between;
@@ -139,7 +145,6 @@ render_html(
         .s-dot-ok { background-color: #059669; }
         .s-dot-no { background-color: #DC2626; }
 
-        /* Label & kontrol filter */
         .filter-label {
             font-size: 0.71rem;
             font-weight: 600;
@@ -163,22 +168,22 @@ render_html(
             -webkit-text-fill-color: #111827 !important;
         }
         .stApp [data-testid="stMultiSelect"] [data-baseweb="tag"] {
-            background-color: #EEF2FF !important;
-            border: 1px solid #C7D2FE !important;
+            background-color: #ECFDF5 !important;
+            border: 1px solid #A7F3D0 !important;
             border-radius: 5px !important;
-            color: #1E3A8A !important;
+            color: #065F46 !important;
             height: 24px !important;
             margin: 2px 4px 2px 0 !important;
         }
         .stApp [data-testid="stMultiSelect"] [data-baseweb="tag"] span {
-            color: #1E3A8A !important;
+            color: #065F46 !important;
             font-size: 0.76rem !important;
             font-weight: 500 !important;
         }
         .stApp [data-testid="stMultiSelect"] [data-baseweb="tag"] svg,
         .stApp [data-testid="stMultiSelect"] [data-baseweb="select"] svg {
-            fill: #4B5563 !important;
-            color: #4B5563 !important;
+            fill: #047857 !important;
+            color: #047857 !important;
         }
         div[data-baseweb="popover"],
         div[data-baseweb="popover"] ul[data-baseweb="menu"] {
@@ -215,7 +220,6 @@ render_html(
             margin: 0 !important;
         }
 
-        /* 5 Kartu KPI dengan tinggi seragam */
         .kpi-grid {
             display: grid;
             grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -289,7 +293,6 @@ render_html(
             text-overflow: ellipsis;
         }
 
-        /* Status dot minimalis */
         .st-ind {
             display: inline-flex;
             align-items: center;
@@ -310,7 +313,6 @@ render_html(
         .st-no { color: #B91C1C; }
         .st-no::before { background-color: #DC2626; }
 
-        /* Judul bagian */
         .sec-bar {
             display: flex;
             justify-content: space-between;
@@ -348,12 +350,11 @@ render_html(
             font-size: 0.78rem;
             color: #4B5563;
             line-height: 1.5;
-            margin-top: 0.45rem;
-            padding-top: 0.55rem;
+            margin-top: 0.55rem;
+            padding-top: 0.6rem;
             border-top: 1px dashed #E5E7EB;
         }
 
-        /* Legenda komposisi batch */
         .donut-legend {
             display: flex;
             flex-direction: column;
@@ -376,7 +377,6 @@ render_html(
         .dl-pct { text-align: right; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
         .dl-warn .dl-pct { color: #B91C1C; }
 
-        /* Grid metrik evaluasi model */
         .eval-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -422,7 +422,6 @@ render_html(
             color: #374151;
         }
 
-        /* Tabel eksekutif */
         .table-wrap { overflow-x: auto; }
         .bi-table {
             width: 100%;
@@ -453,7 +452,6 @@ render_html(
         .text-right { text-align: right !important; }
         .font-mono { font-variant-numeric: tabular-nums; font-weight: 600; }
 
-        /* Kartu rekomendasi (CSS Grid seragam) */
         .rec-grid {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -554,7 +552,7 @@ def status_dot(status: str) -> str:
     return '<span class="st-ind st-no">Belum Tercapai</span>'
 
 
-def show_chart(fig: go.Figure, height: int = 300, top_margin: int = 34):
+def show_chart(fig: go.Figure, height: int = 320, top_margin: int = 44, bottom_margin: int = 42, left_margin: int = 16, right_margin: int = 24):
     fig.update_layout(
         separators=",.",
         font=dict(family="Inter, sans-serif", color="#374151", size=11.5),
@@ -562,14 +560,23 @@ def show_chart(fig: go.Figure, height: int = 300, top_margin: int = 34):
         plot_bgcolor="rgba(0,0,0,0)",
         hoverlabel=dict(bgcolor="#111827", font_color="#FFFFFF", font_size=12, bordercolor="#111827"),
         height=height,
-        margin=dict(l=8, r=12, t=top_margin, b=8),
+        margin=dict(l=left_margin, r=right_margin, t=top_margin, b=bottom_margin),
     )
-    fig.update_xaxes(tickfont=dict(color="#4B5563", size=11), linecolor="#E5E7EB", zeroline=False)
-    fig.update_yaxes(tickfont=dict(color="#4B5563", size=11), zeroline=False)
+    fig.update_xaxes(
+        tickfont=dict(color="#4B5563", size=11),
+        linecolor="#E5E7EB",
+        zeroline=False,
+        automargin=True,
+    )
+    fig.update_yaxes(
+        tickfont=dict(color="#4B5563", size=11),
+        zeroline=False,
+        automargin=True,
+    )
     st.plotly_chart(fig, theme=None, config=PLOTLY_CFG, use_container_width=True)
 
 
-def rupiah_axis(max_val: float, n_ticks: int = 4, pad: float = 1.15) -> dict:
+def rupiah_axis(max_val: float, n_ticks: int = 4, pad: float = 1.18) -> dict:
     if not max_val or max_val <= 0:
         return {}
     raw = max_val / n_ticks
@@ -585,12 +592,13 @@ def rupiah_axis(max_val: float, n_ticks: int = 4, pad: float = 1.15) -> dict:
             return "Rp " + f"{v / 1e6:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " Jt"
         return "Rp " + f"{v / 1e3:.0f}" + " Rb"
 
+    upper = max(vals[-1] * 1.06, max_val * pad)
     return dict(
         tickmode="array",
         tickvals=vals,
         ticktext=[lab(v) for v in vals],
         tickprefix="",
-        range=[0, max(vals[-1], max_val * pad)],
+        range=[0, upper],
     )
 
 
@@ -935,6 +943,7 @@ partial_txt = (
 
 r1_c1, r1_c2 = st.columns(2, gap="medium")
 
+# Gambar 1: Total Omzet diganti menjadi hijau (#059669), Laba Kotor tetap biru (#2563EB)
 with r1_c1:
     with st.container(border=True):
         render_html(
@@ -951,12 +960,12 @@ with r1_c1:
                 x=monthly_kpi["bulan_label"],
                 y=monthly_kpi["total_penjualan"],
                 name="Total Omzet",
-                marker_color="#111827",
+                marker_color="#059669",
                 marker_line_width=0,
                 text=[fmt_jt(v) for v in monthly_kpi["total_penjualan"]],
                 textposition="outside",
                 cliponaxis=False,
-                textfont=dict(size=10.5, color="#111827"),
+                textfont=dict(size=10.5, color="#047857"),
                 hovertemplate="<b>%{x}</b><br>Omzet: Rp %{y:,.0f}<extra></extra>",
             )
         )
@@ -980,9 +989,9 @@ with r1_c1:
             bargroupgap=0.08,
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
             xaxis=dict(type="category", showgrid=False, title=None),
-            yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, **rupiah_axis(float(monthly_kpi[["total_penjualan", "laba"]].max().max()), pad=1.2)),
+            yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, **rupiah_axis(float(monthly_kpi[["total_penjualan", "laba"]].max().max()), pad=1.24)),
         )
-        show_chart(fig1, height=285, top_margin=36)
+        show_chart(fig1, height=325, top_margin=46, bottom_margin=48, left_margin=16, right_margin=20)
         best_m = monthly_kpi.loc[monthly_kpi["total_penjualan"].idxmax()]
         render_html(
             f'<div class="chart-note">Omzet tertinggi: <strong>{best_m["bulan_label"].rstrip("*")}</strong> ({fmt_rp_short(best_m["total_penjualan"])}).{partial_txt}</div>'
@@ -1023,14 +1032,14 @@ with r1_c2:
                 line=dict(color="#DC2626", width=1.4, dash="dash"),
             )
         )
-        y_top = max(float(monthly_kpi["margin_pct"].max()) + 10, 42)
+        y_top = max(float(monthly_kpi["margin_pct"].max()) + 12, 44)
         fig2.update_layout(
             showlegend=True,
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
             xaxis=dict(type="category", showgrid=False, title=None),
             yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, ticksuffix="%", range=[0, y_top]),
         )
-        show_chart(fig2, height=285, top_margin=36)
+        show_chart(fig2, height=325, top_margin=46, bottom_margin=48, left_margin=16, right_margin=20)
         n_ok = int((monthly_kpi["margin_pct"] >= target_margin).sum())
         render_html(
             f'<div class="chart-note"><strong>{n_ok} dari {len(monthly_kpi)} bulan</strong> memenuhi target margin ≥ {fmt_pct(target_margin)}.{partial_txt}</div>'
@@ -1039,6 +1048,7 @@ with r1_c2:
 render_html("<div style='height: 0.75rem;'></div>")
 r2_c1, r2_c2 = st.columns([1.45, 1], gap="medium")
 
+# Gambar 3 (Top 10 Produk): Aman diganti hijau (#059669), ruang kanan & sumbu X diperlebar agar tidak terpotong
 with r2_c1:
     with st.container(border=True):
         render_html(
@@ -1057,7 +1067,7 @@ with r2_c1:
             y="nama_produk",
             color="status_stok",
             orientation="h",
-            color_discrete_map={"Aman": "#374151", "Stok Menipis": "#DC2626"},
+            color_discrete_map={"Aman": "#059669", "Stok Menipis": "#DC2626"},
             custom_data=["total_unit", "stok_akhir", "lokasi_rak"],
             text="lbl",
         )
@@ -1065,7 +1075,7 @@ with r2_c1:
             marker_line_width=0,
             textposition="outside",
             cliponaxis=False,
-            textfont=dict(size=10.5, color="#374151"),
+            textfont=dict(size=10.5, color="#111827"),
             hovertemplate=(
                 "<b>%{y}</b><br>Total Laba: Rp %{x:,.0f}<br>Terjual: %{customdata[0]} unit"
                 "<br>Sisa Stok: %{customdata[1]} unit<br>Lokasi: %{customdata[2]}<extra></extra>"
@@ -1073,18 +1083,24 @@ with r2_c1:
         )
         fig3.update_layout(
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
-            xaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, **rupiah_axis(float(top10_plot["total_laba"].max()), pad=1.2)),
+            xaxis=dict(
+                showgrid=True,
+                gridcolor="#F3F4F6",
+                title=None,
+                **rupiah_axis(float(top10_plot["total_laba"].max()), n_ticks=4, pad=1.28),
+            ),
             yaxis=dict(showgrid=False, title=None),
         )
-        show_chart(fig3, height=330, top_margin=36)
+        show_chart(fig3, height=375, top_margin=46, bottom_margin=48, left_margin=24, right_margin=56)
         if top10_menipis.empty:
-            render_html('<div class="chart-note">Seluruh Top 10 produk penyumbang laba berada pada status stok <strong>Aman</strong>.</div>')
+            render_html('<div class="chart-note">Seluruh Top 10 produk penyumbang laba berada pada status stok <strong>Aman</strong> (hijau).</div>')
         else:
             nama_risiko = ", ".join(top10_menipis["nama_produk"].head(3))
             render_html(
-                f'<div class="chart-note"><strong>{len(top10_menipis)} dari 10</strong> produk berstatus <strong>Stok Menipis</strong>: {nama_risiko}.</div>'
+                f'<div class="chart-note"><strong>{len(top10_menipis)} dari 10</strong> produk berstatus <strong>Stok Menipis</strong> (merah): {nama_risiko}; produk aman ditandai hijau.</div>'
             )
 
+# Gambar 2 (Komposisi Omzet per Status Batch): Aktif diganti hijau (#059669)
 with r2_c2:
     with st.container(border=True):
         render_html(
@@ -1096,7 +1112,7 @@ with r2_c2:
             """
         )
         _order = ["Aktif", "Non-Batch", "Expired"]
-        _colors = {"Aktif": "#111827", "Non-Batch": "#2563EB", "Expired": "#DC2626"}
+        _colors = {"Aktif": "#059669", "Non-Batch": "#2563EB", "Expired": "#DC2626"}
         kb = kpi_batch.copy()
         kb["_o"] = kb["status_expired"].map({k: i for i, k in enumerate(_order)}).fillna(99)
         kb = kb.sort_values("_o")
@@ -1124,7 +1140,7 @@ with r2_c2:
                 )
             ],
         )
-        show_chart(fig4, height=225, top_margin=10)
+        show_chart(fig4, height=235, top_margin=14, bottom_margin=14, left_margin=16, right_margin=16)
         _rows = ""
         for _, r in kb.iterrows():
             nm = str(r["status_expired"])
@@ -1137,7 +1153,7 @@ with r2_c2:
             )
         render_html(f'<div class="donut-legend">{_rows}</div>')
         render_html(
-            '<div class="chart-note">Target KPI 4 adalah <strong>0,00%</strong> omzet dari batch <strong>Expired</strong>.</div>'
+            '<div class="chart-note">Status <strong>Aktif</strong> (hijau) · <strong>Non-Batch</strong> (biru) · Target KPI 4: <strong>0,00%</strong> omzet <strong>Expired</strong> (merah).</div>'
         )
 
 
@@ -1155,6 +1171,7 @@ render_html(
 
 p_left, p_right = st.columns([1.45, 1], gap="medium")
 
+# Gambar 4 (Tren Pendapatan Aktual & Proyeksi): Aktual Mingguan diganti hijau (#059669), ruang sumbu & legenda ditata rapi
 with p_left:
     with st.container(border=True):
         render_html(
@@ -1172,8 +1189,8 @@ with p_left:
                 y=weekly_full["total_pendapatan"],
                 mode="lines+markers",
                 name="Aktual Mingguan",
-                line=dict(color="#111827", width=2.5),
-                marker=dict(size=6.5, color="#111827"),
+                line=dict(color="#059669", width=2.5),
+                marker=dict(size=6.5, color="#059669"),
                 hovertemplate="<b>Minggu %{x|%d %b %Y}</b><br>Aktual: Rp %{y:,.0f}<extra></extra>",
             )
         )
@@ -1195,11 +1212,11 @@ with p_left:
             line_width=0,
             layer="below",
         )
-        fig5.add_hline(y=target_mingguan, line_dash="dot", line_color="#059669", line_width=1.5)
+        fig5.add_hline(y=target_mingguan, line_dash="dot", line_color="#111827", line_width=1.4)
         fig5.add_trace(
             go.Scatter(
                 x=[None], y=[None], mode="lines", name="Target Rp 2,5 Jt/minggu",
-                line=dict(color="#059669", width=1.5, dash="dot"),
+                line=dict(color="#111827", width=1.4, dash="dot"),
             )
         )
         weekly_partial = weekly_all[weekly_all["jumlah_hari_aktif"] < 5]
@@ -1218,12 +1235,12 @@ with p_left:
         max_y5 = float(max(weekly_all["total_pendapatan"].max(), df_pred["Prediksi_Pendapatan"].max(), target_mingguan))
         fig5.update_layout(
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None),
-            xaxis=dict(showgrid=False, title=None, tickformat="%d %b", nticks=8),
-            yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, **rupiah_axis(max_y5, pad=1.1)),
+            xaxis=dict(showgrid=False, title=None, tickformat="%d %b", nticks=7),
+            yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, **rupiah_axis(max_y5, pad=1.14)),
         )
-        show_chart(fig5, height=350, top_margin=46)
+        show_chart(fig5, height=370, top_margin=54, bottom_margin=48, left_margin=16, right_margin=24)
         render_html(
-            '<div class="chart-note"><strong>Garis gelap</strong> = aktual minggu penuh (≥ 5 hari aktif) · <strong>Biru putus-putus</strong> = proyeksi model · <strong>Lingkaran kosong</strong> = minggu parsial.</div>'
+            '<div class="chart-note"><strong>Garis hijau</strong> = aktual minggu penuh (≥ 5 hari aktif) · <strong>Biru putus-putus</strong> = proyeksi model · <strong>Lingkaran kosong</strong> = minggu parsial.</div>'
         )
         _last_full_end = weekly_full["minggu_mulai"].iloc[-1] + pd.Timedelta(days=6)
         _data_end = df_raw["tanggal"].max()
