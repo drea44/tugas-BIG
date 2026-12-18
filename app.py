@@ -591,6 +591,40 @@ render_html(
         @media (max-width: 640px) {
             .kpi-grid { grid-template-columns: 1fr; }
         }
+
+        /* ---- v4: tampilan lebih tegas & rapi ---- */
+        .exec-header { background: linear-gradient(135deg, #FFFFFF 0%, #F0FDFA 100%); }
+        .chart-title { display: flex; align-items: center; gap: 0.55rem; }
+        .chip {
+            width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+            display: inline-flex; align-items: center; justify-content: center;
+            background: #F0FDFA; border: 1px solid #CCFBF1; font-size: 0.95rem;
+        }
+        .chip-ok { background: #ECFDF5; border-color: #A7F3D0; }
+        .chip-no { background: #FEF2F2; border-color: #FECACA; }
+        .kpi-badge {
+            margin-left: auto; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em;
+            color: #0F766E; background: #F0FDFA; border: 1px solid #99F6E4;
+            border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+        }
+        .kpi-valrow { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.25rem; }
+        .kpi-valrow .kpi-value { margin-bottom: 0; }
+
+        .donut-legend { display: flex; flex-direction: column; gap: 2px; margin-top: 0.2rem; }
+        .dl-row {
+            display: grid; grid-template-columns: 14px 1fr auto 76px; align-items: center;
+            gap: 0.6rem; padding: 0.45rem 0.65rem; border-radius: 8px; font-size: 0.82rem;
+        }
+        .dl-row:nth-child(odd) { background: #F8FAFC; }
+        .dl-dot { width: 10px; height: 10px; border-radius: 3px; }
+        .dl-name { font-weight: 600; color: #0F172A; }
+        .dl-val { color: #475569; font-variant-numeric: tabular-nums; }
+        .dl-pct { text-align: right; font-weight: 700; color: #0F172A; font-variant-numeric: tabular-nums; }
+        .dl-warn .dl-pct { color: #BE123C; }
+        [class*="st-key-card-row2"] { min-height: 545px; }
+
+        @media (max-width: 1280px) { .kpi-valrow .chip { display: none; } }
+        @media (max-width: 1100px) { [class*="st-key-card-row2"] { min-height: 0; } }
     </style>
     """,
     unsafe_allow_html=True,
@@ -637,11 +671,20 @@ def card(name: str):
         return st.container(border = True)
 
 
+def fmt_jt(v: float) -> str:
+    """Label singkat untuk batang: 11,3 Jt / 850 Rb."""
+    if abs(v) >= 1_000_000:
+        return f"{v / 1e6:.1f}".replace(".", ",") + " Jt"
+    if abs(v) >= 1_000:
+        return f"{v / 1e3:.0f} Rb"
+    return f"{v:.0f}"
+
+
 def chart_note(text: str):
     render_html(f'<div class="chart-note">{text}</div>')
 
 
-def rupiah_axis(max_val: float, n_ticks: int = 5) -> dict:
+def rupiah_axis(max_val: float, n_ticks: int = 5, pad: float = 1.06) -> dict:
     """Sumbu Rupiah ringkas: Rp 2,5 Jt / Rp 500 Rb (bukan 'M' ala SI yang ambigu)."""
     if not max_val or max_val <= 0:
         return {}
@@ -658,7 +701,7 @@ def rupiah_axis(max_val: float, n_ticks: int = 5) -> dict:
             return "Rp " + f"{v / 1e6:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " Jt"
         return "Rp " + f"{v / 1e3:.0f}" + " Rb"
 
-    return dict(tickmode="array", tickvals=vals, ticktext=[lab(v) for v in vals], tickprefix="", range=[0, vals[-1]])
+    return dict(tickmode="array", tickvals=vals, ticktext=[lab(v) for v in vals], tickprefix="", range=[0, max(vals[-1], max_val * pad)])
 
 
 @st.cache_data
@@ -882,10 +925,10 @@ def run_forecast(df_all):
         )
 
     df_pred = pd.DataFrame(prediksi_list)
-    return weekly_full, df_pred, mae, rmse, mape, r2
+    return weekly_full, df_pred, mae, rmse, mape, r2, weekly_df
 
 
-weekly_full, df_pred, mae, rmse, mape, r2 = run_forecast(df_raw)
+weekly_full, df_pred, mae, rmse, mape, r2, weekly_all = run_forecast(df_raw)
 status_kpi5 = "TERCAPAI" if (df_pred["Prediksi_Pendapatan"] >= target_mingguan).all() else "TIDAK TERCAPAI"
 tercapai_count = sum(
     s == "TERCAPAI" for s in [status_kpi1, status_kpi2, status_kpi3, status_kpi4, status_kpi5]
@@ -950,7 +993,7 @@ KPI_HELP = {
     "KPI 2": "Laba kotor dibagi omzet, dalam persen. Selisih ditulis dalam poin persentase.",
     "KPI 3": "Jumlah produk dari Top 10 penyumbang laba yang stoknya sudah menipis. Idealnya 0.",
     "KPI 4": "Porsi omzet yang berasal dari batch kedaluwarsa. Idealnya 0%.",
-    "KPI 5": "Prediksi pendapatan minggu depan (Random Forest). Bersifat indikatif.",
+    "KPI 5": "Prediksi pendapatan minggu berikutnya setelah minggu lengkap terakhir (Random Forest). Bersifat indikatif; rincian W+1 dan W+2 ada di panel Hasil Proyeksi.",
 }
 
 cards_data = [
@@ -964,10 +1007,11 @@ cards_data = [
     ("KPI 4", "Proses Internal", "Omzet dari Batch Expired", fmt_pct(realisasi_expired_pct),
      f"Nilai omzet: {fmt_rp(realisasi_expired_rp)}", "Target: 0,00% (Zero Expired Sales)", status_kpi4),
     ("KPI 5", "Prediktif AI", "Proyeksi Minggu +1", fmt_rp_short(df_pred["Prediksi_Pendapatan"].iloc[0]),
-     f"Minggu +2: {fmt_rp_short(df_pred['Prediksi_Pendapatan'].iloc[1])} · indikatif",
+     f"{df_pred['Periode'].iloc[0]} · indikatif",
      "Target: ≥ Rp 2,50 Jt / minggu", status_kpi5),
 ]
 
+KPI_ICON = {"KPI 1": "💰", "KPI 2": "📈", "KPI 3": "📦", "KPI 4": "⏳", "KPI 5": "🤖"}
 kpi_cards_html = ""
 for code, persp, name, val, sub, target_txt, stat in cards_data:
     top_cls = "kpi-top-ok" if stat == "TERCAPAI" else "kpi-top-no"
@@ -976,7 +1020,8 @@ for code, persp, name, val, sub, target_txt, stat in cards_data:
         f'<div class="kpi-meta-row"><div><div class="kpi-code">{code}</div>'
         f'<div class="kpi-persp">{persp}</div></div>{status_pill(stat, short=True)}</div>'
         f'<div class="kpi-name" title="{KPI_HELP[code]}">{name}<span class="kpi-info">ⓘ</span></div>'
-        f'<div class="kpi-value">{val}</div>'
+        f'<div class="kpi-valrow"><div class="kpi-value">{val}</div>'
+        f'<span class="chip {"chip-ok" if stat == "TERCAPAI" else "chip-no"}">{KPI_ICON[code]}</span></div>'
         f'<div class="kpi-sub">{sub}</div>'
         f'<div class="kpi-footer">{target_txt}</div>'
         f"</div>"
@@ -1036,7 +1081,7 @@ with r1_c1:
         render_html(
             """
             <div class="chart-card-header">
-                <div class="chart-title">Tren Omzet & Laba Kotor Bulanan (KPI 1)</div>
+                <div class="chart-title"><span class="chip">📊</span><span>Tren Omzet & Laba Kotor Bulanan</span><span class="kpi-badge">KPI 1</span></div>
                 <div class="chart-desc">Perbandingan total pendapatan penjualan dan laba kotor operasional per periode</div>
             </div>
             """,
@@ -1049,6 +1094,10 @@ with r1_c1:
                 y=monthly_kpi["total_penjualan"],
                 name="Total Omzet",
                 marker_color="#0F766E",
+                text=[fmt_jt(v) for v in monthly_kpi["total_penjualan"]],
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=11, color="#0F766E"),
                 hovertemplate="<b>%{x}</b><br>Omzet: Rp %{y:,.0f}<extra></extra>",
             )
         )
@@ -1058,6 +1107,10 @@ with r1_c1:
                 y=monthly_kpi["laba"],
                 name="Laba Kotor",
                 marker_color="#38BDF8",
+                text=[fmt_jt(v) for v in monthly_kpi["laba"]],
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=11, color="#0369A1"),
                 hovertemplate="<b>%{x}</b><br>Laba: Rp %{y:,.0f}<extra></extra>",
             )
         )
@@ -1073,7 +1126,8 @@ with r1_c1:
             yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
         )
         fig1.update_xaxes(type="category")
-        fig1.update_yaxes(**rupiah_axis(float(monthly_kpi[["total_penjualan", "laba"]].max().max())))
+        fig1.update_yaxes(**rupiah_axis(float(monthly_kpi[["total_penjualan", "laba"]].max().max()), pad=1.2))
+        fig1.update_traces(marker_line_width=0)
         show_chart(fig1)
         best_m = monthly_kpi.loc[monthly_kpi["total_penjualan"].idxmax()]
         chart_note(
@@ -1086,7 +1140,7 @@ with r1_c2:
         render_html(
             """
             <div class="chart-card-header">
-                <div class="chart-title">Konsistensi Margin Laba Bersih % (KPI 2)</div>
+                <div class="chart-title"><span class="chip">📈</span><span>Konsistensi Margin Laba Bersih %</span><span class="kpi-badge">KPI 2</span></div>
                 <div class="chart-desc">Realisasi rasio profitabilitas tiap bulan terhadap ambang batas target 30,00%</div>
             </div>
             """,
@@ -1110,21 +1164,20 @@ with r1_c2:
                 hovertemplate="<b>%{x}</b><br>Margin: %{y:.2f}%<extra></extra>",
             )
         )
-        fig2.add_hline(
-            y=target_margin,
-            line_dash="dash",
-            line_color="#DC2626",
-            line_width=1.5,
-            annotation_text="Target 30%",
-            annotation_position="bottom right",
-            annotation_font_color="#DC2626",
+        fig2.add_hline(y=target_margin, line_dash="dash", line_color="#DC2626", line_width=1.5)
+        fig2.add_trace(
+            go.Scatter(
+                x=[None], y=[None], mode="lines", name=f"Target {fmt_pct(target_margin, 0)}",
+                line=dict(color="#DC2626", width=1.5, dash="dash"),
+            )
         )
         y_top = max(float(monthly_kpi["margin_pct"].max()) + 10, 42)
         fig2.update_layout(
             **BASE_LAYOUT,
             height=300,
             margin=dict(l=10, r=10, t=35, b=10),
-            showlegend=False,
+            showlegend=True,
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
             xaxis=dict(showgrid=False, title=None),
             yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, ticksuffix="%", range=[0, y_top]),
         )
@@ -1144,13 +1197,14 @@ with r2_c1:
         render_html(
             """
             <div class="chart-card-header">
-                <div class="chart-title">Top 10 Produk Penyumbang Laba & Kesiapan Stok (KPI 3)</div>
+                <div class="chart-title"><span class="chip">🏆</span><span>Top 10 Produk Penyumbang Laba & Kesiapan Stok</span><span class="kpi-badge">KPI 3</span></div>
                 <div class="chart-desc">Pemetaan kontributor laba utama untuk mendeteksi risiko kekosongan stok (stok menipis)</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        top10_plot = top10_produk.sort_values("total_laba", ascending=True)
+        top10_plot = top10_produk.sort_values("total_laba", ascending=True).copy()
+        top10_plot["lbl"] = top10_plot["total_laba"].apply(fmt_jt)
         fig3 = px.bar(
             top10_plot,
             x="total_laba",
@@ -1159,8 +1213,12 @@ with r2_c1:
             orientation="h",
             color_discrete_map={"Aman": "#0F766E", "Stok Menipis": "#E11D48"},
             custom_data=["total_unit", "stok_akhir", "lokasi_rak"],
+            text="lbl",
         )
         fig3.update_traces(
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=11, color="#334155"),
             hovertemplate=(
                 "<b>%{y}</b><br>Total Laba: Rp %{x:,.0f}<br>Terjual: %{customdata[0]} unit"
                 "<br>Sisa Stok: %{customdata[1]} unit<br>Lokasi: %{customdata[2]}<extra></extra>"
@@ -1174,7 +1232,7 @@ with r2_c1:
             xaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
             yaxis=dict(showgrid=False, title=None),
         )
-        fig3.update_xaxes(**rupiah_axis(float(top10_plot["total_laba"].max())))
+        fig3.update_xaxes(**rupiah_axis(float(top10_plot["total_laba"].max()), pad=1.2))
         show_chart(fig3)
         if top10_menipis.empty:
             chart_note("Seluruh Top 10 produk laba tertinggi berstatus <strong>Aman</strong>.")
@@ -1190,47 +1248,58 @@ with r2_c2:
         render_html(
             """
             <div class="chart-card-header">
-                <div class="chart-title">Komposisi Omzet per Status Batch (KPI 4)</div>
+                <div class="chart-title"><span class="chip">🧪</span><span>Komposisi Omzet per Status Batch</span><span class="kpi-badge">KPI 4</span></div>
                 <div class="chart-desc">Proporsi penjualan produk aktif, non-batch, dan batch kedaluwarsa</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        fig4 = px.pie(
-            kpi_batch,
-            values="total_omzet",
-            names="status_expired",
-            hole=0.62,
-            color="status_expired",
-            color_discrete_map={"Aktif": "#059669", "Non-Batch": "#0284C7", "Expired": "#E11D48"},
-        )
-        fig4.update_traces(
-            textposition="outside",
-            textinfo="percent",
-            textfont=dict(color="#334155", size=12),
-            hovertemplate="<b>%{label}</b><br>Omzet: Rp %{value:,.0f}<br>Proporsi: %{percent}<extra></extra>",
+        _order = ["Aktif", "Non-Batch", "Expired"]
+        _colors = {"Aktif": "#059669", "Non-Batch": "#0284C7", "Expired": "#E11D48"}
+        kb = kpi_batch.copy()
+        kb["_o"] = kb["status_expired"].map({k: i for i, k in enumerate(_order)}).fillna(99)
+        kb = kb.sort_values("_o")
+        fig4 = go.Figure(
+            go.Pie(
+                labels=kb["status_expired"].astype(str),
+                values=kb["total_omzet"],
+                hole=0.7,
+                sort=False,
+                direction="clockwise",
+                marker=dict(colors=[_colors.get(str(x), "#94A3B8") for x in kb["status_expired"]],
+                            line=dict(color="#FFFFFF", width=3)),
+                textinfo="none",
+                hovertemplate="<b>%{label}</b><br>Omzet: Rp %{value:,.0f}<br>Proporsi: %{percent:.2%}<extra></extra>",
+            )
         )
         fig4.update_layout(
             **BASE_LAYOUT,
-            height=345,
-            margin=dict(l=10, r=10, t=25, b=10),
-            legend=dict(orientation="h", yanchor="bottom", y=-0.08, xanchor="center", x=0.5, title=None),
+            height=250,
+            margin=dict(l=10, r=10, t=10, b=10),
+            showlegend=False,
             annotations=[
                 dict(
                     text=f"<b>{fmt_rp_short(total_omzet)}</b><br><span style='font-size:11px;color:#64748B'>Total Omzet</span>",
-                    x=0.5,
-                    y=0.5,
-                    font_size=14,
-                    showarrow=False,
+                    x=0.5, y=0.5, font=dict(size=15, color="#0F172A"), showarrow=False,
                 )
             ],
         )
         show_chart(fig4)
+        _rows = ""
+        for _, r in kb.iterrows():
+            nm = str(r["status_expired"])
+            pct = (r["total_omzet"] / total_omzet * 100) if total_omzet > 0 else 0.0
+            warn = " dl-warn" if (nm == "Expired" and pct > 0) else ""
+            _rows += (
+                f'<div class="dl-row{warn}"><span class="dl-dot" style="background:{_colors.get(nm, "#94A3B8")}"></span>'
+                f'<span class="dl-name">{nm}</span><span class="dl-val">{fmt_rp(r["total_omzet"])}</span>'
+                f'<span class="dl-pct">{fmt_pct(pct)}</span></div>'
+            )
+        render_html(f'<div class="donut-legend">{_rows}</div>')
         chart_note(
-            f"Omzet dari batch <strong>Expired</strong>: <strong>{fmt_pct(realisasi_expired_pct)}</strong> "
-            f"({fmt_rp(realisasi_expired_rp)}). Target: 0%."
+            "Target KPI 4: omzet dari batch <strong>Expired</strong> = <strong>0%</strong>. "
+            "Persentase dihitung dari total omzet pada filter aktif."
         )
-
 
 # ==============================================================================
 # 9. BAGIAN 2: PERAMALAN PENDAPATAN MINGGUAN — RANDOM FOREST (KPI 5)
@@ -1252,7 +1321,7 @@ with p_left:
         render_html(
             """
             <div class="chart-card-header">
-                <div class="chart-title">Tren Pendapatan Aktual & Proyeksi 2 Minggu Ke Depan (W+1 & W+2)</div>
+                <div class="chart-title"><span class="chip">🔮</span><span>Tren Pendapatan Aktual & Proyeksi 2 Minggu Ke Depan (W+1 & W+2)</span><span class="kpi-badge">KPI 5</span></div>
                 <div class="chart-desc">Agregasi minggu penuh (≥ 5 hari transaksi aktif) dibandingkan dengan target Rp 2,50 Jt/minggu</div>
             </div>
             """,
@@ -1292,37 +1361,60 @@ with p_left:
             x=weekly_full["minggu_mulai"].iloc[-1], y=1, yref="paper", text="Area proyeksi",
             showarrow=False, xanchor="left", yanchor="top", font=dict(color="#2563EB", size=11),
         )
-        fig5.add_hline(
-            y=target_mingguan,
-            line_dash="dot",
-            line_color="#059669",
-            line_width=1.6,
-            annotation_text="Target Rp 2,5 Jt/minggu",
-            annotation_position="top left",
-            annotation_font_color="#059669",
+        fig5.add_hline(y=target_mingguan, line_dash="dot", line_color="#059669", line_width=1.6)
+        fig5.add_trace(
+            go.Scatter(
+                x=[None], y=[None], mode="lines", name="Target Rp 2,5 Jt/minggu",
+                line=dict(color="#059669", width=1.6, dash="dot"),
+            )
         )
+        weekly_partial = weekly_all[weekly_all["jumlah_hari_aktif"] < 5]
+        if not weekly_partial.empty:
+            fig5.add_trace(
+                go.Scatter(
+                    x=weekly_partial["minggu_mulai"],
+                    y=weekly_partial["total_pendapatan"],
+                    mode="markers",
+                    name="Minggu parsial (tidak dipakai model)",
+                    customdata=weekly_partial["jumlah_hari_aktif"],
+                    marker=dict(symbol="circle-open", size=9, color="#94A3B8", line=dict(width=2, color="#94A3B8")),
+                    hovertemplate="<b>Minggu %{x|%d %b %Y}</b><br>Parsial: Rp %{y:,.0f}<br>Hari aktif: %{customdata}<extra></extra>",
+                )
+            )
         fig5.update_layout(
             **BASE_LAYOUT,
             height=395,
-            margin=dict(l=10, r=15, t=35, b=10),
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
+            margin=dict(l=10, r=15, t=72, b=10),
+            legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="left", x=0, title=None),
             xaxis=dict(showgrid=False, title=None),
             yaxis=dict(showgrid=True, gridcolor="#F1F5F9", title=None, tickprefix="Rp "),
         )
         fig5.update_xaxes(tickformat="%d %b", nticks=8)
-        fig5.update_yaxes(**rupiah_axis(float(max(weekly_full["total_pendapatan"].max(), df_pred["Prediksi_Pendapatan"].max(), target_mingguan))))
+        fig5.update_yaxes(**rupiah_axis(float(max(weekly_all["total_pendapatan"].max(), df_pred["Prediksi_Pendapatan"].max(), target_mingguan)), pad=1.08))
         show_chart(fig5)
         chart_note(
-            "Garis hijau = data aktual per minggu penuh. Garis putus-putus biru dan area biru = <strong>proyeksi</strong>, "
-            "bukan data aktual. Garis titik-titik hijau = target Rp 2,5 Jt/minggu."
+            "<strong>Garis hijau</strong> = data aktual (minggu lengkap, ≥ 5 hari aktif). "
+            "<strong>Biru putus-putus + area biru</strong> = proyeksi, bukan data aktual. "
+            "<strong>Titik abu-abu kosong</strong> = minggu parsial yang tidak dipakai model."
         )
+        _last_full_end = weekly_full["minggu_mulai"].iloc[-1] + pd.Timedelta(days=6)
+        _data_end = df_raw["tanggal"].max()
+        if _data_end.normalize() > _last_full_end.normalize():
+            render_html(
+                f"""
+                <div class="note note-info"><strong>Perhatikan periode:</strong> data transaksi tercatat sampai
+                <strong>{_data_end.strftime('%d %b %Y')}</strong>, tetapi minggu lengkap terakhir berakhir
+                <strong>{_last_full_end.strftime('%d %b %Y')}</strong>. Model hanya memakai minggu lengkap, sehingga
+                <em>Minggu +1</em> dimulai <strong>{df_pred['Periode'].iloc[0]}</strong>, bukan setelah tanggal data terakhir.</div>
+                """
+            )
 
 with p_right:
     with card("pred-right"):
         render_html(
             """
             <div class="chart-card-header">
-                <div class="chart-title">Hasil Proyeksi & Evaluasi Model</div>
+                <div class="chart-title"><span class="chip">🎯</span><span>Hasil Proyeksi & Evaluasi Model</span><span class="kpi-badge">KPI 5</span></div>
                 <div class="chart-desc">Target mingguan Rp 2.500.000 & pengujian 3 minggu terakhir</div>
             </div>
             """,
@@ -1463,7 +1555,7 @@ with card("rekap"):
         render_html(
             """
             <div class="chart-card-header">
-                <div class="chart-title">Tabel Rekapitulasi Evaluasi 5 KPI Balanced Scorecard</div>
+                <div class="chart-title"><span class="chip">🧾</span><span>Tabel Rekapitulasi Evaluasi 5 KPI Balanced Scorecard</span></div>
                 <div class="chart-desc">Ringkasan capaian aktual terhadap target strategis untuk pelaporan eksekutif</div>
             </div>
             """,
