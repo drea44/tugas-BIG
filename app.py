@@ -71,6 +71,9 @@ render_html(
             border-radius: 10px !important;
             box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03) !important;
             padding: 1.15rem 1.3rem !important;
+            box-sizing: border-box !important;
+            max-width: 100% !important;
+            overflow: hidden !important;
         }
 
         /* Cegah grafik terpotong di bawah / kanan / kiri */
@@ -410,6 +413,9 @@ render_html(
             font-size: 0.79rem;
             line-height: 1.5;
             margin-top: 0.75rem;
+            box-sizing: border-box !important;
+            max-width: 100% !important;
+            width: 100% !important;
         }
         .note-warn {
             background-color: #FFFBEB;
@@ -1015,7 +1021,7 @@ with r1_c2:
                 mode="lines+markers+text",
                 name="Margin Laba",
                 text=[fmt_pct(v, 1) for v in monthly_kpi["margin_pct"]],
-                textposition="top center",
+                textposition=["bottom center" if i == 0 else "top center" for i in range(len(monthly_kpi))],
                 cliponaxis=False,
                 textfont=dict(size=10.5, color="#111827"),
                 line=dict(color="#2563EB", width=2.5),
@@ -1032,14 +1038,14 @@ with r1_c2:
                 line=dict(color="#DC2626", width=1.4, dash="dash"),
             )
         )
-        y_top = max(float(monthly_kpi["margin_pct"].max()) + 12, 44)
+        y_top = max(float(monthly_kpi["margin_pct"].max()) + 14, 52)
         fig2.update_layout(
             showlegend=True,
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=None),
             xaxis=dict(type="category", showgrid=False, title=None),
             yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, ticksuffix="%", range=[0, y_top]),
         )
-        show_chart(fig2, height=325, top_margin=46, bottom_margin=48, left_margin=16, right_margin=20)
+        show_chart(fig2, height=330, top_margin=48, bottom_margin=48, left_margin=36, right_margin=24)
         n_ok = int((monthly_kpi["margin_pct"] >= target_margin).sum())
         render_html(
             f'<div class="chart-note"><strong>{n_ok} dari {len(monthly_kpi)} bulan</strong> memenuhi target margin ≥ {fmt_pct(target_margin)}.{partial_txt}</div>'
@@ -1236,9 +1242,12 @@ with p_left:
         fig5.update_layout(
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None),
             xaxis=dict(showgrid=False, title=None, tickformat="%d %b", nticks=7),
-            yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, **rupiah_axis(max_y5, pad=1.14)),
+            yaxis=dict(showgrid=True, gridcolor="#F3F4F6", title=None, **rupiah_axis(max_y5, pad=1.18)),
         )
-        show_chart(fig5, height=370, top_margin=54, bottom_margin=48, left_margin=16, right_margin=24)
+        _x_min = weekly_all["minggu_mulai"].min() - pd.Timedelta(days=4)
+        _x_max = max(weekly_all["minggu_mulai"].max(), df_pred["Awal_Minggu"].max()) + pd.Timedelta(days=6)
+        fig5.update_xaxes(range=[_x_min, _x_max])
+        show_chart(fig5, height=375, top_margin=58, bottom_margin=50, left_margin=24, right_margin=38)
         render_html(
             '<div class="chart-note"><strong>Garis hijau</strong> = aktual minggu penuh (≥ 5 hari aktif) · <strong>Biru putus-putus</strong> = proyeksi model · <strong>Lingkaran kosong</strong> = minggu parsial.</div>'
         )
